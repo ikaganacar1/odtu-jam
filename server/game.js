@@ -1,4 +1,6 @@
 const C = require('../shared/constants');
+const Movement = require('../shared/movement');
+const { randomUUID } = require('crypto');
 
 const MUSHROOM_TYPES = Object.keys(C.MUSHROOMS);
 const STAT_KEYS = ['deposits', 'gifts', 'steals', 'snatches', 'snatched', 'hits', 'dashHits', 'stunned', 'pickups', 'distance'];
@@ -20,6 +22,7 @@ class Game {
     this.nextHotAt = 0;
     this.rushAnnounced = false;
     this.spectators = new Set();
+    this.roundId = randomUUID();
 
     // round settings (admin-editable in the lobby; defaults from constants)
     this.cfg = C.cleanSettings(options.settings);
@@ -73,6 +76,8 @@ class Game {
         stunUntil: 0,
         dashUntil: 0, dashAngle: 0, dashReadyAt: 0, dashHit: false,
         inBush: false,
+        inputSeq: 0, receivedInputSeq: 0, inputQueue: [], inputBudget: 0,
+        predicting: false, intent: null,
       });
       const s = { name, slot, side };
       for (const key of STAT_KEYS) s[key] = 0;
@@ -166,7 +171,6 @@ class Game {
     }
     if (this.ended) return;
 
-    const limit = this.mapRadius - C.PLAYER_RADIUS;
     for (const [id, p] of this.players) {
       // tackle counter decays one hit at a time
       if (p.tackle && now - p.tackle.at >= C.TACKLE_DECAY) {
@@ -176,41 +180,23 @@ class Game {
       }
 
       const ox = p.x, oy = p.y;
-      if (now < p.dashUntil) {
-        p.x += Math.cos(p.dashAngle) * C.DASH_SPEED * dt;
-        p.y += Math.sin(p.dashAngle) * C.DASH_SPEED * dt;
-        if (!p.dashHit) this.checkDashHit(id, p, now, ox, oy);
-      } else if (now < p.stunUntil) {
-        p.vx = p.vy = 0;                // stunned: frozen in place
-      } else {
-        let tvx = 0, tvy = 0;
-        if (p.moving) {
-          // The carried mushroom's side effect lasts exactly as long as you carry it.
-          const fx = p.carrying;
-          let angle = p.angle;
-          let speed = C.PLAYER_SPEED;
-          if (fx === 'reverse') angle += Math.PI;
-          if (fx === 'dizzy') angle += Math.sin(now / 180) * 1.3;
-          if (fx === 'speed') speed *= C.SPEED_MULT;
-          if (fx === 'slow') speed *= C.SLOW_MULT;
-          if (this.muds.some((m) => dist(p.x, p.y, m.x, m.y) < m.r)) speed *= C.MUD_MULT;
-          p.facing = angle;
-          tvx = Math.cos(angle) * speed;
-          tvy = Math.sin(angle) * speed;
+      const dashing = now < p.dashUntil;
+      if (p.predicting) {
+        // Movement time is granted by the server clock, never by message count.
+        p.inputBudget = Math.min(0.1, p.inputBudget + dt);
+        const count = Math.min(p.inputQueue.length,
+          Math.floor((p.inputBudget + 1e-9) / (Movement.STEP_MS / 1000)));
+        for (let i = 0; i < count; i++) {
+          const command = p.inputQueue.shift();
+          p.angle = command.angle; p.moving = command.moving;
+          p.inputSeq = command.seq;
+          p.inputBudget -= Movement.STEP_MS / 1000;
+          if (!dashing) Movement.step(p, command, Movement.STEP_MS / 1000,
+            now - (count - i - 1) * Movement.STEP_MS, this);
         }
-        // short acceleration / deceleration curve (~ACCEL_TIME) instead of instant speed
-        const k = Math.min(1, dt / C.ACCEL_TIME);
-        p.vx += (tvx - p.vx) * k;
-        p.vy += (tvy - p.vy) * k;
-        if (Math.abs(p.vx) < 1 && Math.abs(p.vy) < 1 && !p.moving) p.vx = p.vy = 0;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
       }
-      const d = Math.hypot(p.x, p.y);
-      if (d > limit) {
-        p.x *= limit / d;
-        p.y *= limit / d;
-      }
+      if (!p.predicting || dashing) Movement.step(p, p, dt, now, this);
+      if (dashing && !p.dashHit) this.checkDashHit(id, p, now, ox, oy);
       this.stats.get(id).distance += Math.hypot(p.x - ox, p.y - oy);
       p.inBush = this.bushes.some((b) => dist(p.x, p.y, b.x, b.y) < b.r);
     }
@@ -436,7 +422,8 @@ class Game {
     if (!p || this.ended) return;
     const now = Date.now();
     if (p.carrying || now < p.stunUntil || now < p.dashReadyAt) return;
-    p.dashAngle = p.moving ? p.angle : p.facing;
+    const intent = p.predicting && p.intent ? p.intent : p;
+    p.dashAngle = intent.moving ? intent.angle : p.facing;
     p.dashUntil = now + C.DASH_TIME;
     p.dashReadyAt = now + this.cfg.dashCooldown * 1000;
     p.dashHit = false;
@@ -456,9 +443,31 @@ class Game {
     return this.crates.find((c) => dist(p.x, p.y, c.x, c.y) <= C.CRATE_RADIUS) || null;
   }
 
-  handleInput(socketId, { angle, moving }) {
+  handleInput(socketId, data) {
     const p = this.players.get(socketId);
-    if (!p) return;
+    if (!p || this.ended) return;
+    if (data.roundId !== undefined) {
+      if (data.roundId !== this.roundId || !Array.isArray(data.commands) || data.commands.length > 32) return;
+      if (!data.intent || !Number.isFinite(data.intent.angle) || typeof data.intent.moving !== 'boolean') return;
+      let previous = 0;
+      for (const c of data.commands) {
+        if (!c || !Number.isSafeInteger(c.seq) || c.seq <= previous || c.seq <= 0 ||
+            !Number.isFinite(c.angle) || typeof c.moving !== 'boolean') return;
+        previous = c.seq;
+      }
+      p.predicting = true;
+      p.intent = { angle: data.intent.angle, moving: data.intent.moving };
+      for (const c of data.commands) {
+        if (c.seq <= p.receivedInputSeq) continue;
+        p.inputQueue.push({ seq: c.seq, angle: c.angle, moving: c.moving });
+        p.receivedInputSeq = c.seq;
+      }
+      // Bound memory after a long stalled connection. Dropped movement is not simulated.
+      while (p.inputQueue.length > 120) p.inputSeq = p.inputQueue.shift().seq;
+      return;
+    }
+    if (p.predicting) return;
+    const { angle, moving } = data;
     if (Number.isFinite(angle)) p.angle = angle;
     p.moving = !!moving;
   }
@@ -472,8 +481,10 @@ class Game {
     for (const [id, p] of this.players) {
       players[id] = {
         name: p.name, slot: p.slot, side: p.side,
-        x: Math.round(p.x), y: Math.round(p.y),
+        x: p.x, y: p.y,
         angle: p.angle, moving: p.moving,
+        inputSeq: p.inputSeq, facing: p.facing, vx: p.vx, vy: p.vy,
+        stunUntil: p.stunUntil, dashUntil: p.dashUntil, dashAngle: p.dashAngle,
         carrying: p.carrying,
         effects: p.carrying ? { [p.carrying]: true } : {},   // active while carried
         tackle: p.tackle ? { target: p.tackle.target, hits: p.tackle.hits } : null,
@@ -485,6 +496,8 @@ class Game {
       };
     }
     const state = {
+      roundId: this.roundId,
+      serverTime: now,
       mode: this.mode,
       winCount: this.winCount,
       mushroomCap: this.mushroomCap,
@@ -558,6 +571,8 @@ class Game {
     if (p.token) {
       p.awayUntil = Date.now() + C.RECONNECT_WINDOW * 1000;
       p.moving = false;
+      p.vx = p.vy = 0;
+      p.inputQueue = []; p.inputBudget = 0; p.intent = null;
       p.tackle = null;
       p.dashUntil = 0;
       this.emitEvent({ kind: 'away', name: p.name, slot: p.slot, seconds: C.RECONNECT_WINDOW });
@@ -580,6 +595,8 @@ class Game {
     const p = this.players.get(oldId);
     p.awayUntil = 0;
     p.lastActionAt = 0;
+    p.inputSeq = p.receivedInputSeq = 0;
+    p.inputQueue = []; p.inputBudget = 0; p.predicting = false; p.intent = null;
     const rename = (map) => new Map([...map].map(([k, v]) => [k === oldId ? newId : k, v]));
     this.players = rename(this.players);
     this.stats = rename(this.stats);

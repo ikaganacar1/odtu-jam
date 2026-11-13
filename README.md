@@ -65,12 +65,18 @@ To use a different public port, change the left side of `"25566:3000"` in `docke
 | `server/lobby.js` | Players before a round: names, ready state, countdown |
 | `server/game.js` | One round: tick loop, input handling, state broadcast, end. **Your game rules go here.** |
 | `shared/constants.js` | Constants used by both server and client |
+| `shared/movement.js` | Shared movement step for the server and local prediction |
 | `client/main.js` | Canvas client: lobby, rendering (no image assets), touch joystick + action button, scoreboard |
 | `client/network/socket.js` | Socket.IO wrapper (`network.on/emit`), handles sub-path deploys |
+| `client/network/motion.js` | Local prediction/reconciliation and remote snapshot interpolation |
 
 ## Socket events
 
 Client → server: `join {name, token}`, `name:update {name}`, `ready {ready}`, `mode:set {mode}`, `team:set {team}`, `spectate:set {spectator}`, `admin:login {password}`, `admin:kick {id}`, `admin:spectate {id, spectator}`, `admin:setting {key, value}`, `profile:update {profile}`, `input {angle, moving}`, `action`, `dash`
+
+The current client batches 60 Hz movement commands as `input {roundId, commands: [{seq, angle, moving}], intent: {angle, moving}}` at 20 batches/second, with additional immediate flushes for key changes and actions. The server grants movement time from its own clock and returns `roundId`, `serverTime` and each player's applied `inputSeq` in snapshots. Legacy `{angle, moving}` input remains supported until a socket starts using prediction in that round. Current clients also attach `{roundId}` to `action` and `dash` so delayed commands cannot affect a new round; legacy calls without a payload are accepted.
+
+Our player is predicted locally and reconciled with acknowledged input. Other players use a 100 ms snapshot buffer. Prediction pauses after 500 ms without a snapshot; input and snapshot histories are bounded. Dash acceptance, hits, scores and items stay authoritative on the server. These techniques reduce ordinary network delay; they cannot hide a seconds-long outage.
 
 Server → client: `lobby:update {players, mode, minPlayers}`, `lobby:countdown {seconds}`, `lobby:full`, `lobby:kicked`, `admin:login {ok}`, `game:start state`, `game:spectate state`, `game:rejoin state`, `game:state state`, `game:event {kind: hit|snatch|steal|deposit|pickup|dashHit|rush|hot|rot|away|back|left, ...}`, `game:end {reason, mode, winnerSide, winnerName, winnerIds, scores, stats, awards}`
 

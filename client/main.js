@@ -20,6 +20,8 @@ var actionBtn = { x: 0, y: 0, r: 46, pressedUntil: 0 };
 var dashBtn = { x: 0, y: 0, r: 34, pressedUntil: 0 };
 var isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 var lastCarrying = null;
+var motion = new MotionClient();
+var roundEnded = false;
 
 // juice
 var shake = { mag: 0, x: 0, y: 0 };
@@ -58,6 +60,7 @@ function setMode(m) {
   $('lobby').classList.toggle('hidden', m !== 'lobby');
   $('result').classList.toggle('hidden', m !== 'result');
   if (m !== 'playing') { joy.id = null; keys = {}; }
+  if (m === 'lobby' || m === 'result') motion.reset();
 }
 
 // ---------------------------------------------------------------- fullscreen
@@ -225,13 +228,18 @@ network.on('admin:login', function (r) {
 });
 updateAdminRow();
 
-network.connect().then(function () {
+network.connect().catch(function () {}); // Socket.IO keeps retrying after a temporary failure.
+network.on('connect', function () {
+  clearTimeout(backTimer); clearTimeout(resultTimer);
+  state = null; motion.reset(); lastSent = '';
+  setMode('lobby');
   join();
-  // server restarted / connection dropped: rejoin the lobby
-  network.socket.io.on('reconnect', function () {
-    if (mode === 'playing') toast('📶 Yeniden bağlanılıyor…');
-    state = null; setMode('lobby'); join();
-  });
+});
+network.on('disconnect', function () {
+  clearTimeout(backTimer); clearTimeout(resultTimer);
+  state = null; motion.reset(); lastSent = '';
+  setMode('lobby');
+  $('lobbyMsg').textContent = 'Bağlantı kesildi, yeniden bağlanılıyor…';
 });
 
 network.on('lobby:update', function (data) {
@@ -432,9 +440,12 @@ network.on('lobby:full', function () { $('lobbyMsg').textContent = 'Lobi dolu (e
 // ---------------------------------------------------------------- game events
 
 function setState(s, reset) {
-  if (reset) { resetFeel(); renderPos = {}; interp = {}; trailClock = {}; lastCarrying = null; particles = []; floaters = []; hooks = []; bubbles = {}; decor = null; }
+  if (!reset && state && state.roundId && s.roundId !== state.roundId) return;
+  if (reset && !s.roundId) motion.reset();
   if (s.bushes) terrain = { bushes: s.bushes, muds: s.muds || [] };
   if (s.cfg) gameCfg = s.cfg;
+  if (s.roundId && !motion.receive(s, network.id, performance.now(), reset)) return;
+  if (reset) { resetFeel(); renderPos = {}; interp = {}; trailClock = {}; lastCarrying = null; particles = []; floaters = []; hooks = []; bubbles = {}; decor = null; }
   var prev = state;
   state = s;
   var now = performance.now();
@@ -464,15 +475,19 @@ function setState(s, reset) {
 }
 
 network.on('game:start', function (s) {
-  wasSpectator = false;
+  clearTimeout(backTimer); clearTimeout(resultTimer);
+  roundEnded = false;
+  wasSpectator = !s.players[network.id];
   $('countdown').classList.add('hidden');
   setState(s, true);
-  setMode('playing');
+  setMode(wasSpectator ? 'spectating' : 'playing');
   addShake(10);
   showBigText('BAŞLA!');
   buzz(50);
 });
 network.on('game:rejoin', function (s) {
+  clearTimeout(backTimer); clearTimeout(resultTimer);
+  roundEnded = false;
   wasSpectator = false;
   $('countdown').classList.add('hidden');
   setState(s, true);
@@ -480,6 +495,8 @@ network.on('game:rejoin', function (s) {
   toast('📶 Oyuna geri döndün!');
 });
 network.on('game:spectate', function (s) {
+  clearTimeout(backTimer); clearTimeout(resultTimer);
+  roundEnded = false;
   wasSpectator = true;
   setState(s, true);
   setMode('spectating');
@@ -554,7 +571,10 @@ network.on('game:event', function (e) {
 });
 
 var backTimer = null;
+var resultTimer = null;
 network.on('game:end', function (r) {
+  roundEnded = true;
+  motion.reset();
   var iWon = r.winnerIds && r.winnerIds.indexOf(network.id) >= 0;
   // persistent profile: only rounds I actually played in
   var mine = (r.stats || []).filter(function (s) { return s.id === network.id; })[0];
@@ -599,7 +619,8 @@ network.on('game:end', function (r) {
   // a win gets a slow-motion zoom on the winning crate first (feel.js)
   var moment = r.reason === 'win' && startWinMoment(r);
   if (mode === 'playing') buzz(iWon ? [60, 60, 60, 60, 200] : 150);
-  setTimeout(function () { setMode('result'); }, moment ? 2600 : 900);
+  clearTimeout(resultTimer);
+  resultTimer = setTimeout(function () { setMode('result'); }, moment ? 2600 : 900);
   clearTimeout(backTimer);
   backTimer = setTimeout(backToLobby, 20000);
 });
@@ -621,27 +642,32 @@ $('backBtn').addEventListener('click', backToLobby);
 // ---------------------------------------------------------------- input
 
 function doAction() {
-  if (mode !== 'playing') return;
-  network.emit('action');
+  if (mode !== 'playing' || roundEnded || !network.socket.connected) return;
+  sendMovement(true);
+  network.emit('action', motion.roundId ? { roundId: motion.roundId } : undefined);
   actionBtn.pressedUntil = performance.now() + 150;
 }
 
 function doDash() {
-  if (mode !== 'playing') return;
-  network.emit('dash');
+  if (mode !== 'playing' || roundEnded || !network.socket.connected) return;
+  sendMovement(true);
+  network.emit('dash', motion.roundId ? { roundId: motion.roundId } : undefined);
   dashBtn.pressedUntil = performance.now() + 150;
 }
 
 addEventListener('keydown', function (e) {
   if (e.target && e.target.tagName === 'INPUT') return;
   var k = e.key.toLowerCase();
+  var changed = !keys[k];
+  if (changed) captureMovement();
+  keys[k] = true;
+  if (changed && /^(w|a|s|d|arrowup|arrowdown|arrowleft|arrowright)$/.test(k)) sendMovement(true);
   if (mode === 'playing' && (k === ' ' || k.indexOf('arrow') === 0)) e.preventDefault();
   if ((k === ' ' || k === 'e') && !e.repeat) doAction();
   if ((k === 'shift' || k === 'q') && !e.repeat) doDash();
-  keys[k] = true;
 });
-addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
-addEventListener('blur', function () { keys = {}; joy.id = null; });
+addEventListener('keyup', function (e) { captureMovement(); keys[e.key.toLowerCase()] = false; sendMovement(true); });
+addEventListener('blur', function () { captureMovement(); keys = {}; joy.id = null; sendMovement(true); });
 
 canvas.addEventListener('pointerdown', function (e) {
   if (mode !== 'playing') return;
@@ -659,14 +685,17 @@ canvas.addEventListener('pointerdown', function (e) {
 });
 canvas.addEventListener('pointermove', function (e) {
   if (e.pointerId !== joy.id) return;
+  var wasMoving = currentInput().moving;
+  captureMovement();
   // the base never moves; the knob is clamped to the base radius
   var dx = e.clientX - joy.bx, dy = e.clientY - joy.by;
   var d = Math.hypot(dx, dy);
   var k = d > joy.max ? joy.max / d : 1;
   joy.x = joy.bx + dx * k;
   joy.y = joy.by + dy * k;
+  if (wasMoving !== currentInput().moving) sendMovement(true);
 });
-function endPointer(e) { if (e.pointerId === joy.id) joy.id = null; }
+function endPointer(e) { if (e.pointerId === joy.id) { captureMovement(); joy.id = null; sendMovement(true); } }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 
@@ -684,12 +713,26 @@ function currentInput() {
 }
 
 var lastSent = '';
-setInterval(function () {
-  if (mode !== 'playing') { lastSent = ''; return; }
+function captureMovement() {
+  if (mode === 'playing' && !roundEnded && motion.roundId && network.socket.connected) {
+    motion.advance(performance.now(), currentInput());
+  }
+}
+function sendMovement(force) {
+  if (mode !== 'playing' || roundEnded || !state || !state.players[network.id] || !network.socket.connected) {
+    lastSent = ''; return;
+  }
   var inp = currentInput();
+  if (motion.roundId) {
+    motion.advance(performance.now(), inp);
+    var commands = motion.takeCommands();
+    if (commands.length || force) network.emit('input', { roundId: motion.roundId, commands: commands, intent: inp });
+    return;
+  }
   var sig = inp.moving ? inp.angle.toFixed(2) : 'stop';
   if (sig !== lastSent) { network.emit('input', inp); lastSent = sig; }
-}, 1000 / C.TICK_RATE);
+}
+setInterval(function () { sendMovement(false); }, 1000 / C.TICK_RATE);
 
 // ---------------------------------------------------------------- game helpers
 
@@ -808,6 +851,8 @@ function frame(t) {
   ctx.fillRect(0, 0, view.w, view.h);
   if (!state) return;
 
+  if (motion.roundId) renderPos = motion.positions(t, network.id,
+    mode === 'playing' && !roundEnded ? currentInput() : { angle: 0, moving: false });
   // Linear interpolation from where we drew the player to the newest server
   // position over one tick: constant speed between 20 Hz snapshots (also during
   // a dash), instead of an exponential chase that snapped in steps.
@@ -815,7 +860,7 @@ function frame(t) {
     var p = state.players[id];
     var r = renderPos[id] || (renderPos[id] = { x: p.x, y: p.y });
     var it = interp[id];
-    if (it) {
+    if (!motion.roundId && it) {
       var a = Math.min(1, (t - it.t0) / C.TICK_INTERVAL);
       r.x = it.fx + (it.tx - it.fx) * a;
       r.y = it.fy + (it.ty - it.fy) * a;
@@ -894,6 +939,7 @@ function frame(t) {
   drawScoreboard(me);
   if (me) drawEffects(me);
   if (playing && me.stun > 0) drawCenterLabel('😵 Sersemledin!');
+  if (playing && motion.roundId && motion.isStale(t)) drawLabel('Bağlantı bekleniyor…', view.w / 2, view.h - 45);
   if (mode === 'spectating') drawLabel('İzleyici modu', view.w / 2, view.h - 20);
   if (mode === 'playing') drawControls(hint, t, me);
 }

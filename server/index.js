@@ -39,7 +39,10 @@ app.use((req, res, next) => {
 app.use(BASE, express.static(path.join(__dirname, '..', 'client')));
 app.use(BASE + '/shared', express.static(path.join(__dirname, '..', 'shared')));
 // QR code generator for the lobby's invite dialog (npm: qrcode-generator, MIT)
-app.get(BASE + '/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-generator/qrcode.js')));
+app.get(BASE + '/vendor/qrcode.js', (req, res) => {
+  const file = require.resolve('qrcode-generator/qrcode.js');
+  res.sendFile(path.basename(file), { root: path.dirname(file) });
+});
 
 const lobby = new Lobby(io);
 let game = null;
@@ -108,15 +111,18 @@ io.on('connection', (socket) => {
   });
 
   socket.on('input', (data) => {
-    if (!isPayload(data) || !Number.isFinite(data.angle) || typeof data.moving !== 'boolean') return;
+    if (!isPayload(data)) return;
+    if (data.roundId === undefined && (!Number.isFinite(data.angle) || typeof data.moving !== 'boolean')) return;
     if (game) game.handleInput(socket.id, data);
   });
 
-  socket.on('action', () => {
+  socket.on('action', (data) => {
+    if (data !== undefined && (!isPayload(data) || !game || data.roundId !== game.roundId)) return;
     if (game) game.handleAction(socket.id);
   });
 
-  socket.on('dash', () => {
+  socket.on('dash', (data) => {
+    if (data !== undefined && (!isPayload(data) || !game || data.roundId !== game.roundId)) return;
     if (game) game.handleDash(socket.id);
   });
 
