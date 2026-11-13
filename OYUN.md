@@ -90,6 +90,12 @@ Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığ�
 - **Lider ikonu:** En çok mantarı olan oyuncunun/takımın adının ve kasasının yanında 👑. Rakip bir kasa kazanmaya 1 mantar uzaktaysa ekranın kenarında sarı bir 👑 oku onu gösterir.
 - **Otomatik emote'lar:** Olaylara göre oyuncuların üstünde ara sıra baloncuk çıkar (her olayda değil, rastgele; bir oyuncuda en fazla 5 saniyede bir): kapan 😈, mantarı kapılan 😡, kasadan çalan 🤭, kasası soyulan 😱, kasaya koyan 😎, hediye veren 🎁, hediye alan 🤨, dash ile çarpan 😤, sersemleyen 😵, yeni lider 👑, mantar yağmurunda herkes 😮, kazananlar 🏆.
 - **Vuruş hissiyatı:** ekran sarsıntısı, beyaz parlama, kıvılcım, kanca çizgisi, sersemleyenin başında dönen yıldızlar, dash izi.
+- **Hareket:** Karakter tam hıza anında çıkmıyor ve anında durmuyor; ~0.1 sn'lik kısa bir hızlanma/yavaşlama var. Koşarken ve keskin dönerken ayaktan toz çıkar.
+- **Uçan mantarlar:** Mantar yerden sırta, sırttan kasaya, kasadan çalana, kurbanın sırtından kapana kavis çizerek uçar. Kasaya düşünce kasa zıplar ve `+1` çıkar; çalınınca `−1`.
+- **Kamera:** Gittiğin yöne biraz önden bakar. Kapma ve dash çarpmasında bir anlık yaklaşır. Mantar yağmurunda hafifçe uzaklaşır.
+- **Mantar etkilerinin görüntüsü:** Hızlı → arkanda hayalet izler; Ağır → ayak izleri ve her adımda hafif sarsıntı; Ters → ekran kenarında mor dalga; Sarhoş → kamera da yalpalar; Hayalet → kendini titreşen yarı saydam görürsün.
+- **Gerilim:** Mantar taşırken biri sana vuruyorsa ekran kenarı kırmızı nabız gibi atar (2/3'te daha hızlı ve güçlü). Kazanmaya 1 mantar kalan kasanın etrafı sarı parlar. Mantar yağmurunda ekran kenarı kırmızıya döner. Skor tablosunda sayı değişince sayı büyüyüp küçülür, sıralama değişince satırlar kayarak yer değiştirir.
+- **Büyük anlar:** Oyun başında ekranda büyük bir "BAŞLA!". Kazanınca ağır çekim, kamera kazanan kasaya zoom yapar, konfeti patlar ve "KAZANDIN!" yazar.
 
 ## Admin
 
@@ -122,6 +128,7 @@ Sunucu otoriter (server-authoritative): oyuncular sadece yön, aksiyon ve dash t
 | `server/game.js` | Oyunun kuralları: harita (çalı, çamur, merkez), mantar çıkarma, al/bırak/koy/çal/vur/dash, sersemleme, kasa savunması, takımlar, istatistikler, kazanma |
 | `shared/constants.js` | Sunucu ve client'ın ortak kullandığı bütün ayarlar |
 | `client/main.js` | Lobi, takip kamerası, canvas çizimi, efektler, emote'lar, joystick, tuşlar, skor tablosu, sonuç ekranı |
+| `client/feel.js` | Sadece görsel his: toz, uçan mantarlar, kamera önden bakma/zoom, mantar etkilerinin görüntüsü, tehlike/lider uyarıları, skor animasyonu, BAŞLA!/kazanma anı |
 | `client/index.html` | Giriş ekranı ve sonuç ekranının HTML/CSS'i |
 | `client/manifest.json`, `client/icon.svg` | "Ana ekrana ekle" ile tam ekran uygulama |
 | `test/` | `npm test` ile çalışan testler (lobi, sunucu, oyun döngüsü, oyun mekanikleri) |
@@ -152,7 +159,7 @@ Oyunun dengesi `shared/constants.js` içinden değiştirilir. Önemlileri:
 
 Spawn ayarları bot simülasyonuyla, bir oyunun 2–3 dakika sürmesi hedeflenerek seçildi (botlarla 2–10 oyuncu ve takım modunda medyan ~95–155 sn; gerçek oyuncular daha yavaş olduğu için biraz daha uzun sürer). Oyun çok kısa gelirse `SPAWN_FACTOR` ve `HOT_FACTOR`'u artırın.
 
-> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=14` sayılarını bir artırın.
+> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=15` sayılarını bir artırın.
 
 ## Çalıştırma
 
