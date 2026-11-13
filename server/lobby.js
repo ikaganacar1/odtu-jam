@@ -9,6 +9,7 @@ class Lobby {
     this.countdownTimer = null;
     this.countdownSeconds = 0;
     this.gameActive = false;
+    this.mode = 'ffa';         // 'ffa' (everyone for themselves) | 'teams'
     this.onGameStart = null; // set by index.js
   }
 
@@ -37,6 +38,17 @@ class Lobby {
     this.broadcast();
   }
 
+  setMode(socketId, mode) {
+    if (!this.players.has(socketId) || (mode !== 'ffa' && mode !== 'teams') || mode === this.mode) return;
+    this.mode = mode;
+    this.broadcast();
+    this.checkAllReady();
+  }
+
+  minPlayers() {
+    return this.mode === 'teams' ? Math.max(C.MIN_PLAYERS, C.TEAM_MIN_PLAYERS) : C.MIN_PLAYERS;
+  }
+
   setReady(socketId, ready) {
     const player = this.players.get(socketId);
     if (!player) return;
@@ -58,7 +70,7 @@ class Lobby {
   checkAllReady() {
     if (this.gameActive) return;
     const values = [...this.players.values()];
-    const allReady = values.length >= C.MIN_PLAYERS && values.every((p) => p.ready);
+    const allReady = values.length >= this.minPlayers() && values.every((p) => p.ready);
     if (allReady && !this.countdownTimer) this.startCountdown();
     else if (!allReady) this.cancelCountdown();
   }
@@ -71,7 +83,7 @@ class Lobby {
       this.countdownSeconds--;
       if (this.countdownSeconds <= 0) {
         this.cancelCountdown();
-        if (this.onGameStart) this.onGameStart([...this.players.entries()]);
+        if (this.onGameStart) this.onGameStart([...this.players.entries()], this.mode);
       } else {
         this.io.emit('lobby:countdown', { seconds: this.countdownSeconds });
       }
@@ -88,7 +100,7 @@ class Lobby {
   broadcast() {
     const players = [];
     for (const [id, p] of this.players) players.push({ id, name: p.name, ready: p.ready });
-    this.io.emit('lobby:update', { players });
+    this.io.emit('lobby:update', { players, mode: this.mode, minPlayers: this.minPlayers() });
   }
 }
 

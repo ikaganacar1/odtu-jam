@@ -11,7 +11,7 @@ const CONSTANTS = {
   TICK_INTERVAL: 50,           // ms, = 1000 / TICK_RATE
   PLAYER_SPEED: 260,           // world units per second
   PLAYER_RADIUS: 24,
-  GAME_DURATION: 180,          // seconds; if nobody reaches WIN_COUNT, most mushrooms wins
+  GAME_DURATION: 180,          // seconds; if nobody reaches the win count, most mushrooms wins
   START_DELAY: 3,              // lobby countdown seconds once everyone is ready
   MIN_PLAYERS: 2,
   MAX_PLAYERS: 10,
@@ -24,23 +24,55 @@ const CONSTANTS = {
   ],
   WIN_COUNT: 5,
 
+  // Team mode: two teams, one shared crate each. Players are split
+  // alternately in lobby order.
+  TEAM_MIN_PLAYERS: 4,
+  TEAMS: [
+    { name: 'Kırmızı', color: '#ef4444' },
+    { name: 'Mavi', color: '#3b82f6' },
+  ],
+  // Team win count = TEAM_WIN_BASE + TEAM_WIN_PER_PLAYER * (team size - 1)
+  TEAM_WIN_BASE: 5,
+  TEAM_WIN_PER_PLAYER: 2,
+
   // Actions
   PICKUP_RANGE: 45,            // distance from player edge to mushroom center
   ACTION_COOLDOWN: 200,        // ms between action presses
   TACKLE_RANGE: 80,            // center-to-center distance to hit a carrier
-  TACKLE_HITS: 3,              // presses needed to snatch a carried mushroom
-  TACKLE_WINDOW: 1500,         // ms allowed between consecutive hits
+  TACKLE_HITS: 3,              // hits needed to snatch a carried mushroom
+  TACKLE_DECAY: 1000,          // ms without a hit before the counter drops by one (2 → 1 → 0)
+  HOOK_PULL: 45,               // each hit yanks the carrier this far toward the hitter
+  SNATCH_STUN: 800,            // ms the victim is stunned after their mushroom is snatched
+
+  // Dash (empty-handed only): short burst; ramming an enemy stuns them
+  DASH_SPEED: 1300,            // world units per second during the dash
+  DASH_TIME: 180,              // ms
+  DASH_COOLDOWN: 2500,         // ms
+  DASH_STUN: 1300,             // ms the rammed player is stunned
+
+  // Map features
+  BUSH_COUNT_PER_1000R: 6,     // bushes = round(radius / 1000 * this)
+  BUSH_RADIUS: [70, 100],
+  BUSH_REVEAL: 110,            // enemies closer than this can still see you in a bush
+  MUD_COUNT_PER_1000R: 3,
+  MUD_RADIUS: [110, 160],
+  MUD_MULT: 0.5,               // speed multiplier in mud
+  HOT_RADIUS: 190,             // mushroom hotspot in the center of the map
+  HOT_FACTOR: 36,              // seconds between hotspot spawns = HOT_FACTOR / sqrt(players)
+  HOT_MAX: 2,                  // max mushrooms waiting inside the hotspot
 
   // Mushroom spawning — tuned (bot sim) so a round lasts ~2-3 minutes and
   // ground mushrooms are scarce enough that stealing pays off.
   // Interval between spawns = SPAWN_FACTOR / players^SPAWN_EXP seconds, clamped, ±30% jitter.
-  SPAWN_FACTOR: 36,
+  SPAWN_FACTOR: 64,
   SPAWN_EXP: 0.75,             // <1: more players → more mushrooms, but less per player
   SPAWN_INTERVAL_MIN: 4,       // seconds
-  SPAWN_INTERVAL_MAX: 20,      // seconds
+  SPAWN_INTERVAL_MAX: 24,      // seconds
   INITIAL_MUSHROOMS_PER_PLAYER: 0.5,
-  MAX_GROUND_PER_PLAYER: 0.6,  // ground cap = ceil(players * this) + 1
+  MAX_GROUND_PER_PLAYER: 0.6,  // ground cap = ceil(players * this) + 1 (hotspot not counted)
   SPAWN_CRATE_CLEARANCE: 230,  // don't spawn mushrooms this close to a crate
+  RUSH_SECONDS: 30,            // last N seconds: mushroom rain
+  RUSH_MULT: 2,                // spawn rate multiplier during the rush
 
   // Each mushroom's side effect applies to whoever is carrying it (picked up
   // from the ground, a crate, or snatched) and stops as soon as it leaves their back.
@@ -59,6 +91,10 @@ const CONSTANTS = {
 
 CONSTANTS.mapRadius = function (players) {
   return CONSTANTS.MAP_RADIUS_BASE + CONSTANTS.MAP_RADIUS_PER_PLAYER * players;
+};
+
+CONSTANTS.teamWinCount = function (teamSize) {
+  return CONSTANTS.TEAM_WIN_BASE + CONSTANTS.TEAM_WIN_PER_PLAYER * Math.max(0, teamSize - 1);
 };
 
 if (typeof module !== 'undefined' && module.exports) {

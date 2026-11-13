@@ -4,39 +4,53 @@
 
 ## Amaç
 
-Haritada çıkan mantarları toplayıp **kendi kasana** taşı. Kasasında ilk **5 mantarı** biriktiren kazanır. Mantarlar az çıkar; kazanmak için büyük ihtimalle başkalarından çalman gerekecek.
+Haritada çıkan mantarları toplayıp **kendi kasana** taşı. Kasasında ilk **5 mantarı** biriktiren kazanır (takım modunda takımın ortak kasası, bkz. aşağı). Mantarlar az çıkar; kazanmak için büyük ihtimalle başkalarından çalman gerekecek.
 
-## Harita ve görüş
+## Modlar
 
-- Harita **daire** şeklinde ve büyük. Oyuncu sayısı arttıkça harita da büyür.
-- Kasalar haritanın kenarına yakın bir çember üzerinde, eşit aralıklarla dizilir. Her oyuncu kendi kasasının üstünde doğar.
-- Kamera seni takip eder; ekranda haritanın sadece etrafındaki kısmı görünür.
-- Kendi kasan ekranın dışındaysa, ekranın kenarında kasanı gösteren bir ok ve uzaklığı çıkar.
+Lobide herkes modu değiştirebilir:
+
+| Mod | Nasıl |
+| --- | --- |
+| 🍄 **Herkes tek** | Her oyuncunun kendi kasası var. 2–10 kişi. |
+| ⚔️ **Takım** | Kırmızı ve Mavi takım, her takımın **ortak bir kasası** var. Oyuncular lobi sırasına göre dönüşümlü dağıtılır. En az 4 kişi. Kazanmak için gereken mantar takım büyüklüğüne göre artar: 2'şerli takımda 7, 3'erli 9, 5'erli 13. Takım arkadaşına vuramaz, dash ile sersemletemez, kasasından çalamazsın. |
+
+## Harita
+
+- Harita **daire** şeklinde ve büyük; oyuncu sayısı arttıkça büyür. Kamera seni takip eder.
+- Kasalar haritanın kenarına yakın bir çember üzerinde, eşit aralıklarla dizilir. Herkes kendi kasasının üstünde doğar.
+- Kendi kasan ekranın dışındaysa, ekranın kenarında kasanı gösteren bir ok çıkar.
+- 🌳 **Çalılar:** İçindeyken rakipler seni göremez, ancak sana çok yaklaşırlarsa görürler. Takım arkadaşların seni hep görür. Pusu kurmak için ideal.
+- 🟫 **Çamur:** İçinde yarı hızda yürürsün.
+- 🎯 **Merkez alan:** Haritanın ortasındaki sarı çember. Buraya daha sık mantar düşer (içinde en fazla 2 mantar bekler). Üstündeki sayaç, bir sonraki mantara kaç saniye kaldığını gösterir.
+- 🌧️ **Mantar yağmuru:** Son 30 saniyede her yerde mantarlar 2 kat hızlı çıkar.
 
 ## Kurallar
 
 1. Haritada **rastgele zamanlarda, rastgele yerlerde** mantar çıkar. Kasaların dibinde çıkmaz.
 2. Sırtında aynı anda **sadece 1 mantar** taşıyabilirsin.
 3. Mantarı **kendi kasana** koyunca kasana eklenir.
-4. Mantarı **bilerek başkasının kasasına** da koyabilirsin. Örneğin kötü etkili bir mantarı, onu çalacak kişiye tuzak olsun diye oraya bırakabilirsin. Dikkat: o mantar kasa sahibinin sayısına eklenir.
-5. **Başkasının kasasından çalabilirsin.** Kasaya en son konan mantar çalınır. Kendi kasandan mantar geri alamazsın.
-6. **Mantar taşıyan birine 3 kez vurarak** mantarını kapabilirsin. Bunun için sırtının boş olması ve ona yakın durman gerekir. Vuruşlar arasında 1.5 saniyeden fazla beklersen sayaç sıfırlanır.
-7. **Her mantarın bir yan etkisi vardır ve mantarı taşıdığın sürece devam eder.** Mantarı bıraktığın, kasaya koyduğun ya da elinden kapıldığı anda etki biter. Mantarı yerden alan, kasadan çalan ya da vurup kapan herkes, taşıdığı sürece aynı etkiyi yaşar.
-8. Kasasında **5 mantar** olan oyuncu anında kazanır. Bu, başkası onun kasasına koyduğu için olsa bile geçerlidir.
+4. Mantarı **bilerek başkasının kasasına** da koyabilirsin; mantar onun sayısına eklenir.
+5. **Başkasının kasasından çalabilirsin** (son konan mantar çalınır). Ama kasanın sahibi (takımda herhangi bir takım üyesi) **kasasının başında duruyorsa o kasa korunur** ve çalınamaz (kasanın üstünde 🛡️ görünür). Sersemlemiş bir savunucu kasayı koruyamaz.
+6. **Mantar taşıyan birine 3 kez vurarak** mantarını kapabilirsin (sırtın boşken ve yakınındayken):
+   - Her vuruşta kancayla onu **kendine doğru çekersin**.
+   - Vurmayı bırakırsan sayaç **her saniye 1 düşer** (2 → 1 → 0).
+   - Mantarı kapılan oyuncu bir an **sersemler**; hemen geri kapamaz.
+7. **Dash:** Sırtın boşken kısa bir atılma yapabilirsin (2.5 sn bekleme süresi). Atılırken bir rakibe çarparsan o **sersemler** (1.3 sn hareket edemez, tuşa basamaz). Mantar taşırken dash atılamaz.
+8. **Her mantarın bir yan etkisi vardır ve mantarı taşıdığın sürece devam eder.** Bıraktığın, kasaya koyduğun ya da elinden kapıldığı anda biter.
+9. Kasasında yeterli mantar olan (veya takımın kasası dolan) anında kazanır, başkası koymuş olsa bile.
 
 ### Oyun nasıl biter?
 
 | Durum | Sonuç |
 | --- | --- |
-| Biri kasasında 5 mantara ulaştı | O oyuncu kazanır |
+| Bir kasa kazanma sayısına ulaştı | O oyuncu / takım kazanır |
 | 3 dakika doldu | Kasasında en çok mantar olan kazanır, eşitlikte berabere |
-| Diğer herkes oyundan çıktı | Kalan son oyuncu kazanır |
-
-Oyundan çıkan oyuncunun sırtındaki mantar yere düşer. Kasası haritada kalır ve hâlâ çalınabilir.
+| Diğer herkes oyundan çıktı | Kalan oyuncu / takım kazanır |
 
 ## Mantarlar
 
-Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığı anda biter. Sırtında tek mantar olduğu için aynı anda tek etki yaşarsın.
+Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığı anda biter.
 
 | Mantar | Renk | Etki (taşıdığın sürece) |
 | --- | --- | --- |
@@ -44,97 +58,93 @@ Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığ�
 | **Ağır** | 🔵 lacivert | Hızın yarıya düşer |
 | **Ters** | 🟣 mor | Kontroller ters döner |
 | **Kör** | 🟤 gri | Ekran kararır, sadece etrafındaki küçük bir alanı görürsün |
-| **Hayalet** | ⚪ beyaz | Diğerleri seni göremez, sadece sırtındaki mantar havada süzülür |
+| **Hayalet** | ⚪ beyaz | Rakipler seni göremez, sadece sırtındaki mantar havada süzülür |
 | **Sarhoş** | 🩷 pembe | Yalpalayarak yürürsün |
-
-Etkisi altındaki oyuncuların etrafında, mantarın renginde dönen bir halka görünür.
 
 ## Kontroller
 
 | | Telefon | Klavye |
 | --- | --- | --- |
 | Hareket | Ekranın sol tarafında parmağını sürükle (sanal joystick) | WASD / ok tuşları |
-| Aksiyon | Sağ kenardaki yuvarlak tuş | Boşluk / E |
+| Aksiyon | Sağdaki büyük yuvarlak tuş | Boşluk / E |
+| Dash | Aksiyon tuşunun altındaki mavi tuş (dolum halkası bekleme süresini gösterir) | Shift / Q |
 
-**Tek bir aksiyon tuşu** var; ne yapacağı nerede durduğuna göre değişir ve tuşun üstünde yazar:
+**Aksiyon tuşu** nerede durduğuna göre değişir ve üstünde ne yapacağı yazar:
 
-- Sırtında mantar varsa:
-  - Kendi kasandaysan → **Koy**
-  - Başkasının kasasındaysan → **Ona koy**
-  - Başka bir yerdeysen → **Bırak** (yere bırakır)
-- Sırtın boşsa (bu sırayla):
-  - Yakınında yerde mantar varsa → **Al**
-  - Yakınında mantar taşıyan biri varsa → **Vur 1/3**, **Vur 2/3**, **Vur 3/3** (üçüncüde mantarı kaparsın; tuş turuncu olur)
-  - Başkasının kasasındaysan ve kasada mantar varsa → **Çal**
+- Sırtında mantar varsa: **Koy** (kendi kasan) · **Ona koy** (başkasının kasası) · **Bırak** (yere)
+- Sırtın boşsa (bu sırayla): **Al** (yerdeki mantar) · **Vur 1/3, 2/3, 3/3** (yakındaki rakip taşıyıcı; tuş turuncu olur) · **Çal** (korunmayan rakip kasası) · 🛡️ (kasa korunuyor)
 
-## Vuruş hissiyatı
+### Tam ekran
 
-- Vurulan oyuncu bir an beyaz parlar ve ezilir, etrafına sarı kıvılcımlar saçılır, üstünde `1/3`, `2/3` yazar.
-- Vuran ve vurulan için **ekran sarsılır**. Mantar kapılınca, kasadan mantar çalınınca, kasaya mantar koyunca ve oyun bitince de sarsıntı olur; sarsıntının şiddeti olayın büyüklüğüne göre değişir.
-- Kimin vurulmakta olduğu, oyuncunun altındaki 3 noktalık sayaçtan görünür.
+- **Android:** Oyunda (lobide de) ekrana ilk dokunuşta otomatik tam ekrana geçer ve ekranı yataya kilitler. Tam ekrandan çıkarsan bir sonraki dokunuşta tekrar girer. Tarayıcılar, kullanıcı bir yere dokunmadan tam ekrana izin vermiyor.
+- **iPhone:** Safari tam ekranı desteklemiyor. Paylaş → **Ana Ekrana Ekle** ile ekleyip oradan açınca adres çubuğu olmadan tam ekran açılır.
 
-## Ekran
+## Ekran ve his
 
-- **Sol üstte skor tablosu:** herkes kasasındaki mantar sayısına göre sıralı, sırtında mantar taşıyanın yanında mantar renginde bir nokta görünür.
-- **Üstte ortada** kalan süre. Son 20 saniyede kırmızıya döner.
-- **Altta** taşıdığın mantarın etkisi.
-- **Bildirimler:** kapma, çalma, kasaya koyma, başkasının kasasına koyma.
-- İzleyiciler haritanın tamamını, sis olmadan görür.
+- **Sol üstte skor tablosu:** kasa sayısına göre sıralı; lider 👑 ile gösterilir.
+- **Üstte süre.** Mantar yağmurunda kırmızıya döner.
+- **Lider ikonu:** En çok mantarı olan oyuncunun/takımın adının ve kasasının yanında 👑. Rakip bir kasa kazanmaya 1 mantar uzaktaysa ekranın kenarında sarı bir 👑 oku onu gösterir.
+- **Otomatik emote'lar:** Olaylara göre oyuncuların üstünde baloncuk çıkar: vurulan 😣, kapan 😈, mantarı kapılan 😡, kasadan çalan 🤭, kasası soyulan 😱, kasaya koyan 😎, hediye veren 🎁, hediye alan 🤨, dash ile çarpan 😤, sersemleyen 😵, yeni lider 👑, mantar yağmurunda herkes 😮, kazananlar 🏆.
+- **Vuruş hissiyatı:** ekran sarsıntısı, beyaz parlama, kıvılcım, kanca çizgisi, sersemleyenin başında dönen yıldızlar, dash izi.
 
-## Lobi
+## Oyun sonu
 
-- Adını yaz, **Hazırım**'a bas. En az 2 kişi varken herkes hazır olunca 3 saniyelik geri sayımla oyun başlar.
-- En fazla **10 oyuncu** girebilir. Oyun sürerken gelen kişi izleyici olur, oyun bitince lobiye katılır.
+- Kazanan ve kasa sıralaması.
+- **Ödüller:** 🫳 Kasa Hırsızı, 🥊 Kapma Ustası, 💥 Buldozer (dash), 🎁 Hediyeci, 😵 Kurban, 👟 Maratoncu.
+- Herkesin istatistik tablosu: kasaya koyduğu, çaldığı, kaptığı, dash ile sersemlettiği, mantarı kapılma sayısı, yürüdüğü mesafe.
 
 ## Teknik yapı
 
-Sunucu otoriter (server-authoritative): oyuncular sadece yön ve aksiyon tuşu gönderir. Bütün kurallar sunucuda işler, sunucu da oyunun durumunu saniyede 20 kez herkese yayınlar. Client sadece çizer, hareketleri yumuşatır ve efektleri (sarsıntı, kıvılcım) oynatır.
+Sunucu otoriter (server-authoritative): oyuncular sadece yön, aksiyon ve dash tuşu gönderir. Bütün kurallar sunucuda işler, sunucu da oyunun durumunu saniyede 20 kez herkese yayınlar. Client sadece çizer, hareketleri yumuşatır ve efektleri oynatır.
 
 | Dosya | Ne yapar |
 | --- | --- |
 | `server/index.js` | Express ile dosyaları sunar, Socket.IO olaylarını lobiye/oyuna yönlendirir |
-| `server/lobby.js` | Lobi: isimler, hazır durumu, geri sayım |
-| `server/game.js` | Oyunun kuralları: daire harita, mantar çıkarma, al/bırak/koy/çal/vur, etkiler, kazanma |
+| `server/lobby.js` | Lobi: isimler, hazır durumu, mod seçimi, geri sayım |
+| `server/game.js` | Oyunun kuralları: harita (çalı, çamur, merkez), mantar çıkarma, al/bırak/koy/çal/vur/dash, sersemleme, kasa savunması, takımlar, istatistikler, kazanma |
 | `shared/constants.js` | Sunucu ve client'ın ortak kullandığı bütün ayarlar |
-| `client/main.js` | Lobi, takip kamerası, canvas çizimi, ekran sarsıntısı, joystick, aksiyon tuşu, skor tablosu |
+| `client/main.js` | Lobi, takip kamerası, canvas çizimi, efektler, emote'lar, joystick, tuşlar, skor tablosu, sonuç ekranı |
 | `client/index.html` | Giriş ekranı ve sonuç ekranının HTML/CSS'i |
-| `client/network/socket.js` | Socket.IO bağlantısı |
+| `client/manifest.json`, `client/icon.svg` | "Ana ekrana ekle" ile tam ekran uygulama |
+| `test/` | `npm test` ile çalışan testler (lobi, sunucu, oyun döngüsü, oyun mekanikleri) |
 
 ### Ayarları değiştirmek
 
-Oyunun dengesi `shared/constants.js` içinden değiştirilir:
+Oyunun dengesi `shared/constants.js` içinden değiştirilir. Önemlileri:
 
 | Ayar | Şu anki değer | Ne işe yarar |
 | --- | --- | --- |
-| `WIN_COUNT` | 5 | Kazanmak için gereken mantar |
+| `WIN_COUNT` | 5 | Herkes tek modunda kazanmak için gereken mantar |
+| `TEAM_WIN_BASE` / `TEAM_WIN_PER_PLAYER` | 5 / 2 | Takım kazanma sayısı = 5 + 2 × (takım büyüklüğü − 1) |
 | `GAME_DURATION` | 180 | Oyun süresi (sn) |
-| `MIN_PLAYERS` / `MAX_PLAYERS` | 2 / 10 | Oyuncu sayısı |
-| `MAP_RADIUS_BASE` / `MAP_RADIUS_PER_PLAYER` | 650 / 95 | Harita yarıçapı = taban + oyuncu başına ek (2 kişi: 840, 10 kişi: 1600) |
-| `CAMERA_VIEW_HEIGHT` | 800 | Ekranın dikeyde gösterdiği alan (küçültürsen yakınlaşır) |
-| `PLAYER_SPEED` | 260 | Normal yürüme hızı |
-| `TACKLE_HITS` / `TACKLE_RANGE` / `TACKLE_WINDOW` | 3 / 80 / 1500 | Kapmak için vuruş sayısı, menzil, vuruşlar arası en fazla süre (ms) |
-| `SPAWN_FACTOR` / `SPAWN_EXP` | 36 / 0.75 | Mantar çıkma aralığı = 36 / oyuncu^0.75 sn (2 kişi ≈ 21 sn, 4 ≈ 13 sn, 10 ≈ 6 sn), ±%30 rastgele |
-| `MAX_GROUND_PER_PLAYER` | 0.6 | Yerde aynı anda en fazla ⌈oyuncu × 0.6⌉ + 1 mantar |
-| `BLIND_RADIUS` | 130 | Kör mantar taşırken görebildiğin alan |
+| `MAP_RADIUS_BASE` / `MAP_RADIUS_PER_PLAYER` | 650 / 95 | Harita yarıçapı (2 kişi: 840, 10 kişi: 1600) |
+| `TACKLE_HITS` / `TACKLE_RANGE` / `TACKLE_DECAY` | 3 / 80 / 1000 | Kapma için vuruş sayısı, menzil, sayacın 1 düşme süresi (ms) |
+| `HOOK_PULL` | 45 | Her vuruşta kancayla çekme mesafesi |
+| `SNATCH_STUN` | 800 | Mantarı kapılanın sersemleme süresi (ms) |
+| `DASH_SPEED` / `DASH_TIME` / `DASH_COOLDOWN` / `DASH_STUN` | 1300 / 180 / 2500 / 1300 | Dash hızı, süresi, bekleme süresi, çarptığın kişinin sersemleme süresi |
+| `BUSH_COUNT_PER_1000R` / `BUSH_REVEAL` | 6 / 110 | Çalı sayısı, çalıdakini görebileceğin mesafe |
+| `MUD_COUNT_PER_1000R` / `MUD_MULT` | 3 / 0.5 | Çamur sayısı, çamurda hız çarpanı |
+| `HOT_RADIUS` / `HOT_FACTOR` / `HOT_MAX` | 190 / 36 / 2 | Merkez alan boyutu; spawn aralığı = 36 / √oyuncu sn; içinde en fazla mantar |
+| `SPAWN_FACTOR` / `SPAWN_EXP` | 56 / 0.75 | Genel mantar çıkma aralığı = 56 / oyuncu^0.75 sn, ±%30 rastgele |
+| `RUSH_SECONDS` / `RUSH_MULT` | 30 / 2 | Mantar yağmuru: son kaç saniye, kaç kat hızlı |
 
-Mantar çıkma ayarları, botlarla yapılan simülasyonda bir oyunun 2–3 dakika sürmesi hedeflenerek seçildi. Gerçek oyuncularla oynayıp gerekirse `SPAWN_FACTOR`'u değiştirin: değer artarsa mantar azalır ve oyun uzar.
+Spawn ayarları bot simülasyonuyla, bir oyunun 2–3 dakika sürmesi hedeflenerek seçildi (botlarla 2–10 oyuncu ve takım modunda medyan ~95–155 sn; gerçek oyuncular daha yavaş olduğu için biraz daha uzun sürer). Oyun çok kısa gelirse `SPAWN_FACTOR` ve `HOT_FACTOR`'u artırın.
 
-**Yeni mantar eklemek için:** `MUSHROOMS` listesine yeni bir tür ekle (isim, renk, süre, açıklama). Etkisini `server/game.js` içindeki `tick()` fonksiyonunda uygula; ekranda farklı görünmesi gerekiyorsa `client/main.js`'te çiz.
-
-> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=5` sayılarını bir artırın, yoksa oyuncular eski sürümü görmeye devam edebilir.
+> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=7` sayılarını bir artırın.
 
 ## Çalıştırma
 
 ```bash
 npm install
 npm run dev
+npm test
 ```
 
 Sonra tarayıcıda `http://localhost:3000` adresini aç. Aynı Wi-Fi'deki telefonlardan `http://<bilgisayarın-ip-adresi>:3000` ile girilebilir. Sunucuya Docker ile kurmak için README'deki **Deploy** bölümüne bakın (port 25566).
 
 ## Bilinen eksikler
 
-- Tarayıcıda 3 oyuncuyla test edildi. 10 kişilik oyun sadece bot simülasyonunda denendi.
-- Gerçek telefonda dokunmatik kontroller ve ekran sarsıntısının hissi test edilmedi.
+- Tarayıcıda 4 oyuncuyla (takım modu) test edildi; 10 kişilik oyun sadece bot simülasyonunda denendi.
+- Gerçek telefonda dokunmatik kontroller, dash tuşu, tam ekran ve sarsıntı hissi test edilmedi.
 - Bağlantısı kopan oyuncu oyuna geri dönemez, oyundan çıkmış sayılır.
 - Ses yok.

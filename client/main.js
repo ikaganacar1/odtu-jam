@@ -10,10 +10,12 @@ var cam = { x: 0, y: 0, scale: 1 };
 var state = null;          // latest server snapshot
 var renderPos = {};        // id -> smoothed {x, y}
 var mode = 'lobby';        // lobby | playing | spectating | result
+var lobbyMode = 'ffa';     // game mode chosen in the lobby: ffa | teams
 var wasSpectator = false;
 var keys = {};
 var joy = { id: null, bx: 0, by: 0, x: 0, y: 0, max: 60 };
 var actionBtn = { x: 0, y: 0, r: 46, pressedUntil: 0 };
+var dashBtn = { x: 0, y: 0, r: 34, pressedUntil: 0 };
 var isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 var lastCarrying = null;
 
@@ -21,7 +23,9 @@ var lastCarrying = null;
 var shake = { mag: 0 };
 var particles = [];        // {x, y, vx, vy, life, max, color, size}
 var floaters = [];         // {x, y, text, life, color}
+var hooks = [];            // {from, to, life} hook line from hitter to carrier
 var flashUntil = {};       // playerId -> time (ms) the hit flash ends
+var bubbles = {};          // playerId -> {emoji, until} automatic emotes
 var decor = null;          // static map decoration, built per map radius
 
 // ---------------------------------------------------------------- layout
@@ -36,7 +40,10 @@ function resize() {
   canvas.style.height = view.h + 'px';
   actionBtn.r = Math.max(34, Math.min(58, view.h * 0.12));
   actionBtn.x = view.w - actionBtn.r - 16;
-  actionBtn.y = view.h * 0.62;
+  actionBtn.y = view.h * 0.55;
+  dashBtn.r = Math.round(actionBtn.r * 0.72);
+  dashBtn.x = actionBtn.x - actionBtn.r * 0.55;
+  dashBtn.y = actionBtn.y + actionBtn.r + dashBtn.r + 10;
   joy.max = Math.max(40, Math.min(70, view.h * 0.14));
 }
 addEventListener('resize', resize);
@@ -48,6 +55,29 @@ function setMode(m) {
   $('result').classList.toggle('hidden', m !== 'result');
   if (m !== 'playing') { joy.id = null; keys = {}; }
 }
+
+// ---------------------------------------------------------------- fullscreen
+
+// Browsers only allow fullscreen from a user gesture, so we request it on the
+// first tap anywhere (lobby included) and again whenever the player taps after
+// leaving fullscreen. iOS Safari has no fullscreen API: "Add to Home Screen"
+// (manifest.json / apple-mobile-web-app-capable) gives a fullscreen app there.
+function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function tryFullscreen() {
+  if (!isTouch || isFullscreen()) return;
+  var el = document.documentElement;
+  var req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) return;
+  try {
+    Promise.resolve(req.call(el, { navigationUI: 'hide' })).then(function () {
+      if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
+    }).catch(function () {});
+  } catch (e) {}
+}
+document.addEventListener('pointerdown', function (e) {
+  if (e.target && e.target.tagName === 'INPUT') return;   // don't fight the keyboard
+  tryFullscreen();
+}, true);
 
 // ---------------------------------------------------------------- lobby
 
@@ -91,6 +121,9 @@ $('readyBtn').addEventListener('click', function () {
   setReadyButton();
   network.emit('ready', { ready: ready });
 });
+Array.prototype.forEach.call(document.querySelectorAll('[data-mode]'), function (btn) {
+  btn.addEventListener('click', function () { network.emit('mode:set', { mode: btn.getAttribute('data-mode') }); });
+});
 
 function join() {
   network.emit('join', { name: $('name').value || savedName() });
@@ -103,22 +136,31 @@ network.connect().then(function () {
 });
 
 network.on('lobby:update', function (data) {
+  lobbyMode = data.mode || 'ffa';
+  var minPlayers = data.minPlayers || C.MIN_PLAYERS;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-mode]'), function (btn) {
+    btn.classList.toggle('active', btn.getAttribute('data-mode') === lobbyMode);
+  });
   var me = data.players.filter(function (p) { return p.id === network.id; })[0];
   if (me) { ready = me.ready; setReadyButton(); $('lobbyMsg').textContent = ''; }
   $('playerCount').textContent = data.players.length + ' / ' + C.MAX_PLAYERS;
   var html = data.players.map(function (p, i) {
-    var color = C.PLAYER_COLORS[i] || '#888';
+    var team = lobbyMode === 'teams' ? C.TEAMS[i % C.TEAMS.length] : null;
+    var color = team ? team.color : (C.PLAYER_COLORS[i] || '#888');
     var initial = escapeHtml((p.name || '?').trim().charAt(0).toUpperCase());
     return '<div class="chip' + (p.ready ? ' ready' : '') + (p.id === network.id ? ' me' : '') + '">' +
       '<span class="avatar" style="background:' + color + '">' + initial + '</span>' +
       '<span class="nm">' + escapeHtml(p.name) + (p.id === network.id ? ' (sen)' : '') + '</span>' +
       '<span class="st">' + (p.ready ? '✅' : '⏳') + '</span></div>';
   }).join('');
-  for (var k = data.players.length; k < Math.max(C.MIN_PLAYERS, Math.min(data.players.length + 1, C.MAX_PLAYERS)); k++) {
+  for (var k = data.players.length; k < Math.max(minPlayers, Math.min(data.players.length + 1, C.MAX_PLAYERS)); k++) {
     html += '<div class="chip empty"><span class="avatar" style="background:#333"></span><span class="nm">Bekleniyor…</span></div>';
   }
   $('players').innerHTML = html;
-  if (data.players.length < C.MIN_PLAYERS) $('lobbyMsg').textContent = 'En az ' + C.MIN_PLAYERS + ' oyuncu gerekli. Herkes hazır olunca başlar.';
+  $('modeHint').textContent = lobbyMode === 'teams'
+    ? 'Kırmızı ve Mavi takım, ortak kasa. Takımlar sırayla dağıtılır. En az ' + minPlayers + ' kişi.'
+    : 'Herkes kendi kasası için oynar.';
+  if (data.players.length < minPlayers) $('lobbyMsg').textContent = 'En az ' + minPlayers + ' oyuncu gerekli. Herkes hazır olunca başlar.';
 });
 network.on('lobby:countdown', function (d) {
   var el = $('countdown');
@@ -134,7 +176,8 @@ network.on('lobby:full', function () { $('lobbyMsg').textContent = 'Lobi dolu (e
 // ---------------------------------------------------------------- game events
 
 function setState(s, reset) {
-  if (reset) { renderPos = {}; lastCarrying = null; particles = []; floaters = []; decor = null; }
+  if (reset) { renderPos = {}; lastCarrying = null; particles = []; floaters = []; hooks = []; bubbles = {}; decor = null; }
+  var prev = state;
   state = s;
   if (!decor || decor.radius !== s.mapRadius) decor = buildDecor(s.mapRadius);
   var me = s.players[network.id];
@@ -146,6 +189,14 @@ function setState(s, reset) {
     burst(me.x, me.y - C.PLAYER_RADIUS, m.color, 10, 160);
   }
   lastCarrying = carrying;
+  // new leader gets a crown emote
+  if (prev && !reset) {
+    var a = leaderSide(prev), b = leaderSide(s);
+    if (b !== null && b !== a) {
+      var crate = s.crates[b];
+      crate.members.forEach(function (id) { emote(id, '👑'); });
+    }
+  }
 }
 
 network.on('game:start', function (s) {
@@ -170,29 +221,52 @@ network.on('game:event', function (e) {
   if (e.kind === 'hit') {
     flashUntil[e.target] = t + 140;
     burst(e.x, e.y, '#fde047', 12, 260);
+    hooks.push({ from: e.by, to: e.target, fx: e.fx, fy: e.fy, life: 0.28 });
     floaters.push({ x: e.x, y: e.y - 50, text: e.hits + '/' + C.TACKLE_HITS, life: 0.8, color: '#fde047' });
+    emote(e.target, '😣');
     if (e.target === me) addShake(11);
     else if (e.by === me) addShake(7);
   } else if (e.kind === 'snatch') {
     var tp = state && state.players[e.target];
     if (tp) { burst(tp.x, tp.y, '#fde047', 26, 380); flashUntil[e.target] = t + 220; }
     toast('🥊 ' + coloredName(e.name, e.slot) + ', ' + coloredName(e.targetName, e.targetSlot) + ' adlı oyuncunun mantarını kaptı!');
+    emote(e.by, '😈');
+    emote(e.target, '😡');
     if (e.target === me) addShake(20);
     else if (e.by === me) addShake(14);
   } else if (e.kind === 'steal') {
-    toast('🫳 ' + coloredName(e.name, e.slot) + ', ' + coloredName(e.fromName, e.fromSlot) + ' kasasından çaldı!');
-    if (e.from === me) addShake(14);
+    toast('🫳 ' + coloredName(e.name, e.slot) + ', ' + sideName(e.fromSide, e.fromName) + ' kasasından çaldı!');
+    emote(e.by, '🤭');
+    (e.members || []).forEach(function (id) { emote(id, '😱'); });
+    if ((e.members || []).indexOf(me) >= 0) addShake(14);
     else if (e.by === me) addShake(7);
   } else if (e.kind === 'deposit') {
-    var crate = state && state.crates[e.toSlot];
+    var crate = state && state.crates[e.toSide];
     if (crate) burst(crate.x, crate.y, C.MUSHROOMS[e.type].color, 16, 240);
-    if (e.to === e.by) {
-      toast('📦 ' + coloredName(e.name, e.slot) + ' kasaya koydu (' + e.count + '/' + C.WIN_COUNT + ')');
+    var win = state ? state.winCount : C.WIN_COUNT;
+    if (e.own) {
+      toast('📦 ' + coloredName(e.name, e.slot) + ' kasaya koydu (' + e.count + '/' + win + ')');
+      emote(e.by, '😎');
     } else {
-      toast('🎁 ' + coloredName(e.name, e.slot) + ', ' + coloredName(e.toName, e.toSlot) + ' kasasına mantar koydu (' + e.count + '/' + C.WIN_COUNT + ')');
+      toast('🎁 ' + coloredName(e.name, e.slot) + ', ' + sideName(e.toSide, e.toName) + ' kasasına mantar koydu (' + e.count + '/' + win + ')');
+      emote(e.by, '🎁');
+      if (crate) crate.members.forEach(function (id) { emote(id, '🤨'); });
     }
     if (e.by === me) addShake(6);
-    else if (e.to === me) addShake(5);
+    else if (crate && crate.members.indexOf(me) >= 0) addShake(5);
+  } else if (e.kind === 'dashHit') {
+    burst(e.x, e.y, '#f8fafc', 22, 420);
+    flashUntil[e.target] = t + 200;
+    emote(e.by, '😤');
+    emote(e.target, '😵');
+    if (e.target === me) addShake(18);
+    else if (e.by === me) addShake(12);
+  } else if (e.kind === 'rush') {
+    toast('🌧️ <b>Mantar yağmuru!</b> Son ' + C.RUSH_SECONDS + ' saniye, mantarlar iki kat hızlı çıkıyor');
+    addShake(8);
+    if (state) Object.keys(state.players).forEach(function (id) { emote(id, '😮'); });
+  } else if (e.kind === 'hot') {
+    burst(0, 0, '#fde047', 14, 200);
   } else if (e.kind === 'left') {
     toast('👋 ' + coloredName(e.name, e.slot) + ' oyundan ayrıldı');
   }
@@ -200,22 +274,42 @@ network.on('game:event', function (e) {
 
 var backTimer = null;
 network.on('game:end', function (r) {
+  var iWon = r.winnerIds && r.winnerIds.indexOf(network.id) >= 0;
   var title;
-  if (r.winnerId && r.winnerId === network.id) title = '🏆 Kazandın!';
-  else if (r.winnerName) title = escapeHtml(r.winnerName) + ' kazandı!';
+  if (iWon) title = r.mode === 'teams' ? '🏆 Takımın kazandı!' : '🏆 Kazandın!';
+  else if (r.winnerName) title = escapeHtml(r.winnerName) + (r.mode === 'teams' ? ' takımı kazandı!' : ' kazandı!');
   else title = 'Berabere';
   $('resultTitle').innerHTML = title;
   $('resultSub').textContent = r.reason === 'timeout' ? 'Süre doldu' : r.reason === 'abandoned' ? 'Rakipler oyundan ayrıldı' : '';
   $('scores').innerHTML = r.scores.map(function (s, i) {
-    return '<li class="' + (i === 0 && r.winnerId ? 'first' : '') + '">' +
-      '<span class="avatar" style="background:' + C.PLAYER_COLORS[s.slot] + '">' + escapeHtml((s.name || '?').charAt(0).toUpperCase()) + '</span>' +
-      escapeHtml(s.name) + (s.id === network.id ? ' (sen)' : '') + '<span class="cnt">' + s.count + ' 🍄</span></li>';
+    return '<li class="' + (i === 0 && r.winnerName ? 'first' : '') + '">' +
+      '<span class="avatar" style="background:' + s.color + '">' + escapeHtml((s.name || '?').charAt(0).toUpperCase()) + '</span>' +
+      escapeHtml(s.name) + (s.members.indexOf(network.id) >= 0 && r.mode !== 'teams' ? ' (sen)' : '') +
+      '<span class="cnt">' + s.count + ' 🍄</span></li>';
   }).join('');
-  addShake(r.winnerId === network.id ? 18 : 10);
-  setTimeout(function () { setMode('result'); }, 700);   // let the final shake play
+  $('awards').innerHTML = (r.awards || []).map(function (a) {
+    return '<div class="award"><span class="em">' + a.emoji + '</span><div><b>' + a.title + '</b>' +
+      '<span>' + escapeHtml(a.name) + ' · ' + a.value + awardUnit(a.key) + '</span></div></div>';
+  }).join('');
+  var rows = (r.stats || []).slice().sort(function (a, b) { return (b.deposits + b.gifts) - (a.deposits + a.gifts); });
+  $('statsTable').innerHTML = '<tr><th></th><th title="Kasaya koyduğu">📦</th><th title="Kasadan çaldığı">🫳</th><th title="Vurup kaptığı">🥊</th>' +
+    '<th title="Dash ile sersemlettiği">💥</th><th title="Mantarı kapılan">😵</th><th title="Yürüdüğü mesafe (m)">👟</th></tr>' +
+    rows.map(function (s) {
+      var color = r.mode === 'teams' ? C.TEAMS[s.side].color : C.PLAYER_COLORS[s.slot];
+      return '<tr' + (s.id === network.id ? ' class="me"' : '') + '><td><span class="dot" style="background:' + color + '"></span>' + escapeHtml(s.name) + '</td>' +
+        '<td>' + s.deposits + '</td><td>' + s.steals + '</td><td>' + s.snatches + '</td><td>' + s.dashHits + '</td><td>' + s.snatched + '</td><td>' + s.distance + '</td></tr>';
+    }).join('');
+  (r.winnerIds || []).forEach(function (id) { emote(id, '🏆'); });
+  addShake(iWon ? 18 : 10);
+  setTimeout(function () { setMode('result'); }, 900);   // let the final shake play
   clearTimeout(backTimer);
-  backTimer = setTimeout(backToLobby, 12000);
+  backTimer = setTimeout(backToLobby, 20000);
 });
+
+function awardUnit(key) {
+  return key === 'distance' ? ' m' : key === 'steals' ? ' çalma' : key === 'snatches' ? ' kapma'
+    : key === 'dashHits' ? ' çarpma' : key === 'gifts' ? ' hediye' : key === 'snatched' ? ' kez kapıldı' : '';
+}
 
 function backToLobby() {
   clearTimeout(backTimer);
@@ -234,37 +328,27 @@ function doAction() {
   actionBtn.pressedUntil = performance.now() + 150;
 }
 
+function doDash() {
+  if (mode !== 'playing') return;
+  network.emit('dash');
+  dashBtn.pressedUntil = performance.now() + 150;
+}
+
 addEventListener('keydown', function (e) {
   if (e.target && e.target.tagName === 'INPUT') return;
   var k = e.key.toLowerCase();
   if (mode === 'playing' && (k === ' ' || k.indexOf('arrow') === 0)) e.preventDefault();
   if ((k === ' ' || k === 'e') && !e.repeat) doAction();
+  if ((k === 'shift' || k === 'q') && !e.repeat) doDash();
   keys[k] = true;
 });
 addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
 addEventListener('blur', function () { keys = {}; joy.id = null; });
 
-var triedFullscreen = false;
-function tryFullscreen() {
-  if (triedFullscreen || !isTouch) return;
-  triedFullscreen = true;
-  var el = document.documentElement;
-  var req = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (!req) return;
-  try {
-    Promise.resolve(req.call(el)).then(function () {
-      if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
-    }).catch(function () {});
-  } catch (e) {}
-}
-
 canvas.addEventListener('pointerdown', function (e) {
   if (mode !== 'playing') return;
-  tryFullscreen();
-  if (Math.hypot(e.clientX - actionBtn.x, e.clientY - actionBtn.y) <= actionBtn.r * 1.3) {
-    doAction();
-    return;
-  }
+  if (Math.hypot(e.clientX - actionBtn.x, e.clientY - actionBtn.y) <= actionBtn.r * 1.2) { doAction(); return; }
+  if (Math.hypot(e.clientX - dashBtn.x, e.clientY - dashBtn.y) <= dashBtn.r * 1.25) { doDash(); return; }
   if (joy.id === null && e.clientX < view.w * 0.65) {
     joy.id = e.pointerId;
     joy.bx = joy.x = e.clientX;
@@ -308,6 +392,17 @@ setInterval(function () {
   if (sig !== lastSent) { network.emit('input', inp); lastSent = sig; }
 }, 1000 / C.TICK_RATE);
 
+// ---------------------------------------------------------------- game helpers
+
+function playerColor(p) {
+  return state && state.mode === 'teams' ? C.TEAMS[p.side].color : C.PLAYER_COLORS[p.slot];
+}
+
+function sideName(side, name) {
+  var c = state && state.crates[side];
+  return '<b style="color:' + (c ? c.color : '#fff') + '">' + escapeHtml(name) + '</b>';
+}
+
 function crateAt(p) {
   for (var i = 0; i < state.crates.length; i++) {
     if (dist(p, state.crates[i]) <= C.CRATE_RADIUS) return state.crates[i];
@@ -315,13 +410,30 @@ function crateAt(p) {
   return null;
 }
 
+// Side with the most mushrooms (unique and > 0), or null.
+function leaderSide(s) {
+  var best = null, bestN = 0, tie = false;
+  for (var i = 0; i < s.crates.length; i++) {
+    var n = s.crates[i].mushrooms.length;
+    if (n > bestN) { best = i; bestN = n; tie = false; } else if (n === bestN && n > 0) tie = true;
+  }
+  return tie ? null : best;
+}
+
+// Can `me` see player `o`? Enemies hiding in a bush are invisible unless close.
+function isHidden(me, id, o) {
+  if (!me || id === network.id || me.side === o.side) return false;
+  if (o.bush && dist(me, o) > C.BUSH_REVEAL) return true;
+  return false;
+}
+
 // Mirrors server/game.js handleAction so the button can show what will happen.
 function actionHint(me) {
-  if (!me || !state) return null;
+  if (!me || !state || me.stun > 0) return null;
   if (me.carrying) {
     var c = crateAt(me);
     if (!c) return 'Bırak';
-    return c.slot === me.slot ? 'Koy' : 'Ona koy';
+    return c.side === me.side ? 'Koy' : 'Ona koy';
   }
   for (var i = 0; i < state.mushrooms.length; i++) {
     if (dist(me, state.mushrooms[i]) <= C.PLAYER_RADIUS + C.PICKUP_RANGE) return 'Al';
@@ -329,7 +441,7 @@ function actionHint(me) {
   var bestId = null, bestD = C.TACKLE_RANGE;
   for (var id in state.players) {
     var o = state.players[id];
-    if (id === network.id || !o.carrying) continue;
+    if (id === network.id || !o.carrying || o.side === me.side) continue;
     var d = dist(me, o);
     if (d <= bestD) { bestD = d; bestId = id; }
   }
@@ -338,13 +450,15 @@ function actionHint(me) {
     return 'Vur ' + (hits + 1) + '/' + C.TACKLE_HITS;
   }
   var cr = crateAt(me);
-  if (cr && cr.slot !== me.slot && cr.mushrooms.length) return 'Çal';
+  if (cr && cr.side !== me.side && cr.mushrooms.length) return cr.defended ? 'Korunuyor' : 'Çal';
   return null;
 }
 
 // ---------------------------------------------------------------- juice
 
 function addShake(m) { shake.mag = Math.min(28, Math.max(shake.mag, m)); }
+
+function emote(id, emoji) { bubbles[id] = { emoji: emoji, until: performance.now() + 1700 }; }
 
 function burst(x, y, color, n, speed) {
   for (var i = 0; i < n; i++) {
@@ -387,8 +501,12 @@ function frame(t) {
   for (var id in state.players) {
     var p = state.players[id];
     var r = renderPos[id] || (renderPos[id] = { x: p.x, y: p.y });
-    r.x += (p.x - r.x) * k;
-    r.y += (p.y - r.y) * k;
+    var kk = p.dashing ? 1 - Math.exp(-dt * 40) : k;
+    r.x += (p.x - r.x) * kk;
+    r.y += (p.y - r.y) * kk;
+    if (p.dashing && Math.random() < 0.8) {
+      particles.push({ x: r.x, y: r.y, vx: 0, vy: 0, life: 0.25, max: 0.25, color: hexA(playerColor(p), 0.6), size: C.PLAYER_RADIUS * 0.8 });
+    }
   }
   updateJuice(dt);
 
@@ -412,28 +530,36 @@ function frame(t) {
   // Only the Kör (blind) mushroom limits sight; otherwise the follow camera
   // itself is what limits how much of the big map you see.
   var blind = !!(playing && me.effects.blind);
+  var viewer = playing ? me : null;
 
   ctx.save();
   ctx.translate(view.w / 2 + sx, view.h / 2 + sy);
   ctx.scale(cam.scale, cam.scale);
   ctx.translate(-cam.x, -cam.y);
 
-  drawMap();
+  drawMap(t);
   drawCrates();
-  drawGroundMushrooms(t, blind ? myPos : null, C.BLIND_RADIUS);
-  drawPlayers(t, blind ? myPos : null, C.BLIND_RADIUS);
+  drawGroundMushrooms(t, blind ? myPos : null);
+  drawHooks();
+  drawPlayers(t, blind ? myPos : null, viewer);
+  drawBushes(viewer);
   drawParticles();
+  drawBubbles(t, viewer);
   var hint = playing ? actionHint(me) : null;
-  if (hint && !isTouch) drawWorldHint(hint);
+  if (hint && !isTouch) drawWorldHint(hint, me);
   ctx.restore();
 
   if (blind) drawFog(view.w / 2 + sx, view.h / 2 + sy, C.BLIND_RADIUS * cam.scale);
-  if (playing) drawCrateArrow(me, myPos);
+  if (playing) {
+    drawCrateArrow(me, myPos);
+    drawLeaderArrow(me, myPos);
+  }
   drawTimer();
-  drawScoreboard();
+  drawScoreboard(me);
   if (me) drawEffects(me);
+  if (playing && me.stun > 0) drawCenterLabel('😵 Sersemledin!');
   if (mode === 'spectating') drawLabel('İzleyici modu', view.w / 2, view.h - 20);
-  if (mode === 'playing') drawControls(hint, t);
+  if (mode === 'playing') drawControls(hint, t, me);
 }
 requestAnimationFrame(frame);
 
@@ -452,6 +578,10 @@ function updateJuice(dt) {
     floaters[j].y -= 60 * dt;
     if (floaters[j].life <= 0) floaters.splice(j, 1);
   }
+  for (var h = hooks.length - 1; h >= 0; h--) {
+    hooks[h].life -= dt;
+    if (hooks[h].life <= 0) hooks.splice(h, 1);
+  }
 }
 
 function inView(x, y, pad) {
@@ -459,17 +589,31 @@ function inView(x, y, pad) {
   return Math.abs(x - cam.x) < hw && Math.abs(y - cam.y) < hh;
 }
 
-function drawMap() {
+function drawMap(t) {
   var R = state.mapRadius;
-  // outer rim
   ctx.fillStyle = '#1f2e12';
   ctx.beginPath(); ctx.arc(0, 0, R + 40, 0, Math.PI * 2); ctx.fill();
-  // field
   var g = ctx.createRadialGradient(0, 0, R * 0.1, 0, 0, R);
   g.addColorStop(0, '#5b8f1c');
   g.addColorStop(1, '#3f6b12');
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+
+  // mud
+  for (var m = 0; m < state.muds.length; m++) {
+    var mud = state.muds[m];
+    if (!inView(mud.x, mud.y, mud.r)) continue;
+    ctx.fillStyle = '#5b3a1a';
+    ctx.beginPath(); ctx.ellipse(mud.x, mud.y, mud.r, mud.r * 0.86, 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6f4824';
+    ctx.beginPath(); ctx.ellipse(mud.x - mud.r * 0.15, mud.y - mud.r * 0.1, mud.r * 0.7, mud.r * 0.55, 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    for (var b = 0; b < 4; b++) {
+      var ba = b * 1.7 + mud.x * 0.01;
+      ctx.beginPath(); ctx.arc(mud.x + Math.cos(ba) * mud.r * 0.45, mud.y + Math.sin(ba) * mud.r * 0.4, 8 + b * 2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
   // decor
   var items = decor.items;
   for (var i = 0; i < items.length; i++) {
@@ -491,23 +635,62 @@ function drawMap() {
       ctx.beginPath(); ctx.arc(d.x, d.y, 4 * d.s, 0, Math.PI * 2); ctx.fill();
     }
   }
-  // border
+
+  // central hotspot with countdown to its next mushroom
+  if (inView(0, 0, C.HOT_RADIUS + 60)) {
+    ctx.fillStyle = state.rush ? 'rgba(250, 204, 21, 0.22)' : 'rgba(250, 204, 21, 0.12)';
+    ctx.beginPath(); ctx.arc(0, 0, C.HOT_RADIUS, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.75)';
+    ctx.lineWidth = 6;
+    ctx.setLineDash([22, 14]);
+    ctx.lineDashOffset = -t / 40;
+    ctx.beginPath(); ctx.arc(0, 0, C.HOT_RADIUS, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    var label = '🍄 ' + state.hotNextIn + 's';
+    outlinedText(label, 0, -C.HOT_RADIUS - 16, worldFont(14, 26), '#fde047');
+  }
+
   ctx.strokeStyle = '#2b4a0e';
   ctx.lineWidth = 14;
   ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
 }
 
+function drawBushes(viewer) {
+  var inMine = viewer && viewer.bush;
+  for (var i = 0; i < state.bushes.length; i++) {
+    var b = state.bushes[i];
+    if (!inView(b.x, b.y, b.r + 20)) continue;
+    // the bush you're standing in turns see-through for you
+    var mine = inMine && dist(viewer, b) < b.r;
+    ctx.globalAlpha = mine ? 0.45 : 0.96;
+    var blobs = [[0, 0, 1], [-0.45, 0.15, 0.62], [0.45, 0.1, 0.65], [0.05, -0.4, 0.6], [-0.2, 0.45, 0.55], [0.3, 0.45, 0.5]];
+    ctx.fillStyle = '#14532d';
+    for (var j = 0; j < blobs.length; j++) {
+      ctx.beginPath(); ctx.arc(b.x + blobs[j][0] * b.r, b.y + blobs[j][1] * b.r, blobs[j][2] * b.r * 0.75, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#166534';
+    for (var q = 0; q < blobs.length; q++) {
+      ctx.beginPath(); ctx.arc(b.x + blobs[q][0] * b.r - 6, b.y + blobs[q][1] * b.r - 8, blobs[q][2] * b.r * 0.55, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#4ade80';
+    for (var l = 0; l < 5; l++) {
+      ctx.beginPath(); ctx.arc(b.x + Math.cos(l * 2.1) * b.r * 0.5, b.y + Math.sin(l * 2.1) * b.r * 0.45, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
 function drawCrates() {
+  var lead = leaderSide(state);
   for (var i = 0; i < state.crates.length; i++) {
     var c = state.crates[i];
     if (!inView(c.x, c.y, 150)) continue;
-    var color = C.PLAYER_COLORS[c.slot];
-    var active = !!state.players[c.ownerId];
-    var mine = c.ownerId === network.id;
+    var active = c.members.some(function (id) { return !!state.players[id]; });
+    var mine = c.members.indexOf(network.id) >= 0;
 
     ctx.globalAlpha = active ? 1 : 0.5;
-    ctx.fillStyle = hexA(color, 0.18);
-    ctx.strokeStyle = color;
+    ctx.fillStyle = hexA(c.color, 0.18);
+    ctx.strokeStyle = c.color;
     ctx.lineWidth = mine ? 6 : 4;
     ctx.setLineDash([14, 10]);
     ctx.beginPath();
@@ -529,31 +712,37 @@ function drawCrates() {
     ctx.moveTo(c.x - s / 2, c.y + s / 6); ctx.lineTo(c.x + s / 2, c.y + s / 6);
     ctx.stroke();
 
-    // stored mushrooms (top of the stack is stolen first)
-    for (var j = 0; j < C.WIN_COUNT; j++) {
-      var a = Math.PI + (j / (C.WIN_COUNT - 1)) * Math.PI;
-      var mx = c.x + Math.cos(a) * 54, my = c.y + Math.sin(a) * 42 + 18;
-      if (j < c.mushrooms.length) drawMushroom(mx, my, 28, C.MUSHROOMS[c.mushrooms[j]].color);
+    // stored mushrooms in an arc (top of the stack is stolen first)
+    var win = state.winCount;
+    for (var j = 0; j < win; j++) {
+      var a = Math.PI + (j / Math.max(1, win - 1)) * Math.PI;
+      var rr = win > 6 ? 62 : 54;
+      var mx = c.x + Math.cos(a) * rr, my = c.y + Math.sin(a) * (rr * 0.8) + 18;
+      if (j < c.mushrooms.length) drawMushroom(mx, my, win > 6 ? 22 : 28, C.MUSHROOMS[c.mushrooms[j]].color);
       else {
         ctx.fillStyle = 'rgba(0,0,0,0.25)';
-        ctx.beginPath(); ctx.arc(mx, my - 4, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(mx, my - 4, 6, 0, Math.PI * 2); ctx.fill();
       }
     }
 
-    var label = c.ownerName + (mine ? ' (sen)' : '') + '  ' + c.mushrooms.length + '/' + C.WIN_COUNT;
+    // defended shield
+    if (c.defended) outlinedText('🛡️', c.x + 44, c.y - 30, 26, '#fff');
+    if (lead === c.side) outlinedText('👑', c.x - 44, c.y - 30, 26, '#fff');
+
+    var label = c.name + (mine && state.mode !== 'teams' ? ' (sen)' : '') + '  ' + c.mushrooms.length + '/' + win;
     outlinedText(label, c.x, c.y + C.CRATE_RADIUS + 26, worldFont(12, 20), '#fff');
     ctx.globalAlpha = 1;
   }
 }
 
-function canSee(from, x, y, vision) {
-  return !from || Math.hypot(x - from.x, y - from.y) <= vision + 40;
+function canSee(from, x, y) {
+  return !from || Math.hypot(x - from.x, y - from.y) <= C.BLIND_RADIUS + 40;
 }
 
-function drawGroundMushrooms(t, from, vision) {
+function drawGroundMushrooms(t, from) {
   for (var i = 0; i < state.mushrooms.length; i++) {
     var m = state.mushrooms[i];
-    if (!canSee(from, m.x, m.y, vision) || !inView(m.x, m.y, 40)) continue;
+    if (!canSee(from, m.x, m.y) || !inView(m.x, m.y, 40)) continue;
     var bob = Math.sin(t / 300 + m.id) * 3;
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath();
@@ -563,13 +752,41 @@ function drawGroundMushrooms(t, from, vision) {
   }
 }
 
-function drawPlayers(t, from, vision) {
-  // who is being hit, by how much
+// Hook line from hitter to the carrier being yanked.
+function drawHooks() {
+  for (var i = 0; i < hooks.length; i++) {
+    var h = hooks[i];
+    var a = renderPos[h.from] || { x: h.fx, y: h.fy };
+    var b = renderPos[h.to];
+    if (!b) continue;
+    ctx.globalAlpha = Math.min(1, h.life * 5);
+    ctx.strokeStyle = '#e7e5e4';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.setLineDash([]);
+    // hook head
+    var ang = Math.atan2(b.y - a.y, b.x - a.x);
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(ang);
+    ctx.strokeStyle = '#fafaf9';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(-6, 0, 12, -Math.PI * 0.6, Math.PI * 0.6);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawPlayers(t, from, viewer) {
   var hitsOn = {};
   for (var hid in state.players) {
     var tk = state.players[hid].tackle;
     if (tk) hitsOn[tk.target] = Math.max(hitsOn[tk.target] || 0, tk.hits);
   }
+  var lead = leaderSide(state);
 
   var ids = Object.keys(state.players).sort(function (a, b) { return renderPos[a].y - renderPos[b].y; });
   for (var i = 0; i < ids.length; i++) {
@@ -577,13 +794,14 @@ function drawPlayers(t, from, vision) {
     var p = state.players[id];
     var pos = renderPos[id];
     var isMe = id === network.id;
-    if (!isMe && !canSee(from, pos.x, pos.y, vision)) continue;
+    if (!isMe && !canSee(from, pos.x, pos.y)) continue;
     if (!inView(pos.x, pos.y, 80)) continue;
+    if (isHidden(viewer, id, { side: p.side, bush: p.bush, x: pos.x, y: pos.y })) continue;
     var ghost = !!p.effects.ghost;
-    var color = C.PLAYER_COLORS[p.slot];
+    var color = playerColor(p);
     var R = C.PLAYER_RADIUS;
 
-    if (ghost && !isMe) {
+    if (ghost && !isMe && (!viewer || viewer.side !== p.side)) {
       // invisible — only the carried mushroom floats around
       if (p.carrying) drawMushroom(pos.x, pos.y - R - 8, 34, C.MUSHROOMS[p.carrying].color, 0.85);
       continue;
@@ -591,13 +809,12 @@ function drawPlayers(t, from, vision) {
 
     ctx.globalAlpha = ghost ? 0.35 : 1;
 
-    // shadow
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath();
     ctx.ellipse(pos.x, pos.y + R * 0.85, R * 0.9, R * 0.35, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // effect rings
+    // effect ring
     var types = Object.keys(p.effects);
     for (var e = 0; e < types.length; e++) {
       ctx.strokeStyle = C.MUSHROOMS[types[e]].color;
@@ -610,11 +827,13 @@ function drawPlayers(t, from, vision) {
     }
     ctx.setLineDash([]);
 
-    // body (squashes + flashes white when hit)
+    // body (squashes + flashes white when hit, stretches while dashing)
     var flashing = flashUntil[id] && t < flashUntil[id];
-    var wob = p.effects.dizzy ? Math.sin(t / 120) * 0.25 : 0;
+    var stunned = p.stun > 0;
+    var wob = p.effects.dizzy ? Math.sin(t / 120) * 0.25 : stunned ? Math.sin(t / 70) * 0.18 : 0;
     ctx.save();
     ctx.translate(pos.x, pos.y);
+    if (p.dashing) { ctx.rotate(p.angle); ctx.scale(1.35, 0.78); ctx.rotate(-p.angle); }
     ctx.rotate(wob);
     if (flashing) ctx.scale(1.18, 0.85);
     ctx.fillStyle = flashing ? '#fff' : color;
@@ -625,20 +844,27 @@ function drawPlayers(t, from, vision) {
     ctx.fill();
     ctx.stroke();
 
-    // eyes look where the player is heading
     var look = p.moving ? p.angle : Math.PI / 2;
     var lx = Math.cos(look) * 4, ly = Math.sin(look) * 4;
     for (var s = -1; s <= 1; s += 2) {
       ctx.fillStyle = '#fff';
       ctx.beginPath(); ctx.arc(s * 8, -4, 6, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#111';
-      if (flashing) {
+      if (flashing || stunned) {
         ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('x', s * 8, 0);
       } else {
         ctx.beginPath(); ctx.arc(s * 8 + lx * 0.6, -4 + ly * 0.6, 3, 0, Math.PI * 2); ctx.fill();
       }
     }
     ctx.restore();
+
+    // stun stars
+    if (stunned) {
+      for (var st = 0; st < 3; st++) {
+        var sa = t / 220 + st * 2.1;
+        outlinedText('★', pos.x + Math.cos(sa) * 22, pos.y - R - 6 + Math.sin(sa) * 6, 16, '#fde047');
+      }
+    }
 
     if (p.carrying) drawMushroom(pos.x, pos.y - R - 8, 34, C.MUSHROOMS[p.carrying].color);
 
@@ -653,9 +879,38 @@ function drawPlayers(t, from, vision) {
     }
 
     var ny = pos.y - R - (p.carrying ? 46 : 12);
-    outlinedText(p.name, pos.x, ny, worldFont(11, 16), '#fff');
+    var crown = lead !== null && state.crates[lead].members.indexOf(id) >= 0 ? '👑 ' : '';
+    outlinedText(crown + p.name, pos.x, ny, worldFont(11, 16), state.mode === 'teams' ? color : '#fff');
     ctx.globalAlpha = 1;
   }
+}
+
+// Automatic emotes: a speech bubble with an emoji above the player.
+function drawBubbles(t, viewer) {
+  for (var id in bubbles) {
+    var b = bubbles[id];
+    if (t > b.until) { delete bubbles[id]; continue; }
+    var p = state.players[id], pos = renderPos[id];
+    if (!p || !pos) continue;
+    if (isHidden(viewer, id, { side: p.side, bush: p.bush, x: pos.x, y: pos.y })) continue;
+    if (p.effects.ghost && id !== network.id && (!viewer || viewer.side !== p.side)) continue;
+    // rAF time can lag slightly behind the event time, so clamp to [0, 1]
+    var life = Math.max(0, Math.min(1, (b.until - t) / 1700));
+    var pop = life > 0.9 ? Math.max(0.05, (1 - life) * 10) : 1;
+    var size = worldFont(20, 34) * pop;
+    var bx = pos.x + C.PLAYER_RADIUS + 18, by = pos.y - C.PLAYER_RADIUS - 40 - (p.carrying ? 20 : 0);
+    ctx.globalAlpha = Math.min(1, life * 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath(); ctx.arc(bx, by, size * 0.75, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx - size * 0.5, by + size * 0.4); ctx.lineTo(bx - size * 0.9, by + size * 0.95); ctx.lineTo(bx - size * 0.1, by + size * 0.6); ctx.fill();
+    ctx.font = Math.round(size) + 'px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#000';
+    ctx.fillText(b.emoji, bx, by + 2);
+    ctx.textBaseline = 'alphabetic';
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawParticles() {
@@ -674,9 +929,9 @@ function drawParticles() {
   ctx.globalAlpha = 1;
 }
 
-function drawWorldHint(hint) {
+function drawWorldHint(hint, me) {
   var pos = renderPos[network.id];
-  var text = '[Boşluk] ' + hint;
+  var text = '[Boşluk] ' + hint + (!me.carrying && me.dashCd === 0 ? '   [Shift] Dash' : '');
   var fs = worldFont(12, 18);
   ctx.font = 'bold ' + fs + 'px Fredoka, system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -726,23 +981,19 @@ function drawFog(cx, cy, r) {
   ctx.fill('evenodd');
 }
 
-// Arrow at the screen edge pointing to my crate when it's off-screen.
-function drawCrateArrow(me, myPos) {
-  var c = state.crates[me.slot];
-  if (!c) return;
-  var dx = c.x - myPos.x, dy = c.y - myPos.y;
-  var d = Math.hypot(dx, dy);
+// Arrow pinned to the screen edge pointing at a world position when it's off-screen.
+function drawEdgeArrow(myPos, tx, ty, color, label) {
+  var dx = tx - myPos.x, dy = ty - myPos.y;
   var hw = view.w / 2 / cam.scale, hh = view.h / 2 / cam.scale;
-  if (Math.abs(dx) < hw - 40 && Math.abs(dy) < hh - 40) return;   // crate is on screen
+  if (Math.abs(dx) < hw - 40 && Math.abs(dy) < hh - 40) return;   // on screen
   var a = Math.atan2(dy, dx);
-  // intersect the direction with a rectangle inset from the screen edges
   var ix = view.w / 2 - 34, iy = view.h / 2 - 34;
   var k = Math.min(ix / Math.abs(Math.cos(a) || 1e-6), iy / Math.abs(Math.sin(a) || 1e-6));
   var x = view.w / 2 + Math.cos(a) * k, y = view.h / 2 + Math.sin(a) * k;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(a);
-  ctx.fillStyle = C.PLAYER_COLORS[me.slot];
+  ctx.fillStyle = color;
   ctx.strokeStyle = 'rgba(0,0,0,0.6)';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -752,8 +1003,22 @@ function drawCrateArrow(me, myPos) {
   ctx.restore();
   ctx.font = '600 11px Fredoka, system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.fillText('📦 ' + Math.round(d / 100) + 'm', x - Math.cos(a) * 26, y - Math.sin(a) * 26 + 4);
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.fillText(label + ' ' + Math.round(Math.hypot(dx, dy) / 100) + 'm', x - Math.cos(a) * 28, y - Math.sin(a) * 28 + 4);
+}
+
+function drawCrateArrow(me, myPos) {
+  var c = state.crates[me.side];
+  if (c) drawEdgeArrow(myPos, c.x, c.y, c.color, '📦');
+}
+
+// When an enemy side is one mushroom from winning, point at its crate with a crown.
+function drawLeaderArrow(me, myPos) {
+  var lead = leaderSide(state);
+  if (lead === null || lead === me.side) return;
+  var c = state.crates[lead];
+  if (c.mushrooms.length < state.winCount - 1) return;
+  drawEdgeArrow(myPos, c.x, c.y, '#facc15', '👑');
 }
 
 function hudFont() { return Math.max(12, Math.min(16, view.h * 0.036)); }
@@ -761,11 +1026,11 @@ function hudFont() { return Math.max(12, Math.min(16, view.h * 0.036)); }
 function drawTimer() {
   var fs = hudFont() + 2;
   var mm = Math.floor(state.timer / 60), ss = state.timer % 60;
-  var text = '⏱ ' + mm + ':' + (ss < 10 ? '0' : '') + ss;
+  var text = (state.rush ? '🌧️ ' : '⏱ ') + mm + ':' + (ss < 10 ? '0' : '') + ss;
   ctx.font = '700 ' + fs + 'px Fredoka, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   var w = ctx.measureText(text).width + 24, h = fs + 14;
-  ctx.fillStyle = state.timer <= 20 ? 'rgba(185,28,28,0.85)' : 'rgba(0,0,0,0.6)';
+  ctx.fillStyle = state.rush ? 'rgba(185,28,28,0.85)' : 'rgba(0,0,0,0.6)';
   roundRect(view.w / 2 - w / 2, 6, w, h, h / 2);
   ctx.fill();
   ctx.fillStyle = '#fff';
@@ -775,22 +1040,22 @@ function drawTimer() {
 }
 
 // Scoreboard: compact list, top-left, sorted by crate count.
-function drawScoreboard() {
+function drawScoreboard(me) {
   var fs = hudFont() - 1;
   var rowH = fs + 7;
   var rows = state.crates.slice().sort(function (a, b) { return b.mushrooms.length - a.mushrooms.length; });
   var maxRows = Math.max(3, Math.floor((view.h * 0.6) / rowH));
   rows = rows.slice(0, maxRows);
+  var lead = leaderSide(state);
   ctx.font = '600 ' + fs + 'px Fredoka, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   var w = 0;
   var texts = rows.map(function (c) {
-    var name = c.ownerName.length > 10 ? c.ownerName.slice(0, 9) + '…' : c.ownerName;
+    var name = (lead === c.side ? '👑 ' : '') + (c.name.length > 10 ? c.name.slice(0, 9) + '…' : c.name);
     w = Math.max(w, ctx.measureText(name).width);
     return name;
   });
-  var colCount = w + 26;
-  var panelW = colCount + 54, panelH = rows.length * rowH + 10;
+  var panelW = w + 26 + 60, panelH = rows.length * rowH + 10;
   var x0 = 8, y0 = 8;
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
   roundRect(x0, y0, panelW, panelH, 10);
@@ -798,23 +1063,23 @@ function drawScoreboard() {
   for (var i = 0; i < rows.length; i++) {
     var c = rows[i];
     var y = y0 + 5 + rowH * i + rowH / 2;
-    var gone = !state.players[c.ownerId];
-    var p = state.players[c.ownerId];
-    ctx.globalAlpha = gone ? 0.45 : 1;
-    if (c.ownerId === network.id) {
+    var active = c.members.some(function (id) { return !!state.players[id]; });
+    var carrier = state.mode !== 'teams' && state.players[c.members[0]] && state.players[c.members[0]].carrying;
+    ctx.globalAlpha = active ? 1 : 0.45;
+    if (me && c.side === me.side) {
       ctx.fillStyle = 'rgba(255,255,255,0.14)';
       roundRect(x0 + 3, y - rowH / 2 + 1, panelW - 6, rowH - 2, 6);
       ctx.fill();
     }
-    ctx.fillStyle = C.PLAYER_COLORS[c.slot];
+    ctx.fillStyle = c.color;
     ctx.beginPath(); ctx.arc(x0 + 13, y, 5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'left';
     ctx.fillText(texts[i], x0 + 24, y + 1);
     ctx.textAlign = 'right';
-    ctx.fillText(c.mushrooms.length + '/' + C.WIN_COUNT, x0 + panelW - 22, y + 1);
-    if (p && p.carrying) {
-      ctx.fillStyle = C.MUSHROOMS[p.carrying].color;
+    ctx.fillText(c.mushrooms.length + '/' + state.winCount, x0 + panelW - 22, y + 1);
+    if (carrier) {
+      ctx.fillStyle = C.MUSHROOMS[carrier].color;
       ctx.beginPath(); ctx.arc(x0 + panelW - 11, y, 4.5, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -822,7 +1087,7 @@ function drawScoreboard() {
   ctx.textBaseline = 'alphabetic';
 }
 
-// Active effects on me, bottom-center.
+// Effect of the mushroom I'm carrying, bottom-center.
 function drawEffects(me) {
   var types = Object.keys(me.effects);
   if (!types.length) return;
@@ -850,7 +1115,18 @@ function drawEffects(me) {
   ctx.textBaseline = 'alphabetic';
 }
 
-function drawControls(hint, t) {
+function drawCenterLabel(text) {
+  var fs = hudFont() + 6;
+  ctx.font = '700 ' + fs + 'px Fredoka, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+  ctx.strokeText(text, view.w / 2, view.h * 0.3);
+  ctx.fillStyle = '#fde047';
+  ctx.fillText(text, view.w / 2, view.h * 0.3);
+}
+
+function drawControls(hint, t, me) {
   if (joy.id !== null) {
     ctx.fillStyle = 'rgba(255,255,255,0.15)';
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';
@@ -860,9 +1136,12 @@ function drawControls(hint, t) {
     ctx.beginPath(); ctx.arc(joy.x, joy.y, joy.max * 0.42, 0, Math.PI * 2); ctx.fill();
   }
   if (!isTouch) return;
+
+  // action button
   var pressed = t < actionBtn.pressedUntil;
   var hitting = hint && hint.indexOf('Vur') === 0;
-  ctx.fillStyle = !hint ? 'rgba(255,255,255,0.18)'
+  var blocked = hint === 'Korunuyor';
+  ctx.fillStyle = !hint || blocked ? 'rgba(255,255,255,0.18)'
     : hitting ? (pressed ? 'rgba(234,88,12,0.95)' : 'rgba(234,88,12,0.8)')
     : (pressed ? 'rgba(101,163,13,0.95)' : 'rgba(101,163,13,0.8)');
   ctx.strokeStyle = 'rgba(255,255,255,0.6)';
@@ -872,12 +1151,31 @@ function drawControls(hint, t) {
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#fff';
-  var label = hint || '🍄';
+  var label = blocked ? '🛡️' : hint || '🍄';
   var fs = Math.round(actionBtn.r * (label.length > 6 ? 0.3 : 0.4));
   ctx.font = '700 ' + fs + 'px Fredoka, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, actionBtn.x, actionBtn.y + 1);
+
+  // dash button (disabled while carrying, stunned or on cooldown)
+  var canDash = me && !me.carrying && me.stun === 0 && me.dashCd === 0;
+  var dPressed = t < dashBtn.pressedUntil;
+  ctx.fillStyle = canDash ? (dPressed ? 'rgba(14,165,233,0.95)' : 'rgba(14,165,233,0.75)') : 'rgba(255,255,255,0.12)';
+  ctx.beginPath();
+  ctx.arc(dashBtn.x, dashBtn.y, dashBtn.r * (dPressed ? 0.9 : 1), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  if (me && me.dashCd > 0) {
+    ctx.strokeStyle = 'rgba(14,165,233,0.95)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(dashBtn.x, dashBtn.y, dashBtn.r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - me.dashCd / C.DASH_COOLDOWN));
+    ctx.stroke();
+  }
+  ctx.fillStyle = canDash ? '#fff' : 'rgba(255,255,255,0.5)';
+  ctx.font = '700 ' + Math.round(dashBtn.r * 0.42) + 'px Fredoka, system-ui, sans-serif';
+  ctx.fillText(me && me.carrying ? '🚫' : 'Dash', dashBtn.x, dashBtn.y + 1);
   ctx.textBaseline = 'alphabetic';
 }
 
@@ -912,7 +1210,13 @@ function toast(html) {
 }
 
 function coloredName(name, slot) {
-  return '<b style="color:' + (C.PLAYER_COLORS[slot] || '#fff') + '">' + escapeHtml(name) + '</b>';
+  var color = C.PLAYER_COLORS[slot] || '#fff';
+  if (state && state.mode === 'teams') {
+    for (var id in state.players) {
+      if (state.players[id].slot === slot) { color = C.TEAMS[state.players[id].side].color; break; }
+    }
+  }
+  return '<b style="color:' + color + '">' + escapeHtml(name) + '</b>';
 }
 
 function roundRect(x, y, w, h, r) {
