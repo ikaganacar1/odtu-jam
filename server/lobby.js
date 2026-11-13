@@ -12,16 +12,17 @@ class Lobby {
     this.countdownSeconds = 0;
     this.gameActive = false;
     this.mode = 'teams';       // 'teams' (default) | 'ffa' (everyone for themselves)
+    this.settings = C.defaultSettings();   // round settings, admin-editable
     this.onGameStart = null;   // set by index.js: (entries, mode, spectatorIds)
   }
 
-  addPlayer(socket, name, token = null) {
+  addPlayer(socket, name, token = null, profile = null) {
     if (this.players.has(socket.id)) return true;
     if (this.players.size >= C.MAX_PLAYERS) {
       socket.emit('lobby:full');
       return false;
     }
-    this.players.set(socket.id, { name, ready: false, team: null, spectator: false, token, admin: false });
+    this.players.set(socket.id, { name, ready: false, team: null, spectator: false, token, admin: false, profile: cleanProfile(profile) });
     this.cancelCountdown();
     this.broadcast();
     return true;
@@ -77,6 +78,23 @@ class Lobby {
   kick(adminId, targetId) {
     if (!this.isAdmin(adminId) || adminId === targetId || !this.players.has(targetId)) return false;
     this.removePlayer(targetId);
+    return true;
+  }
+
+  setProfile(socketId, profile) {
+    const player = this.players.get(socketId);
+    if (!player) return;
+    player.profile = cleanProfile(profile);
+    this.broadcast();
+  }
+
+  // Admin: change one round setting (clamped to its allowed range) or reset all.
+  setSetting(adminId, key, value) {
+    if (!this.isAdmin(adminId) || this.gameActive) return false;
+    if (key === '__reset__') this.settings = C.defaultSettings();
+    else if (C.SETTINGS.some((d) => d.key === key)) this.settings = C.cleanSettings({ ...this.settings, [key]: value });
+    else return false;
+    this.broadcast();
     return true;
   }
 
@@ -168,7 +186,7 @@ class Lobby {
         const { teams } = this.assignTeams();
         const entries = this.playing().map(([id, p]) => [id, { name: p.name, token: p.token, team: teams.get(id) }]);
         const spectators = [...this.players.entries()].filter(([, p]) => p.spectator).map(([id]) => id);
-        this.onGameStart(entries, this.mode, spectators);
+        this.onGameStart(entries, this.mode, spectators, { ...this.settings });
       } else {
         this.io.emit('lobby:countdown', { seconds: this.countdownSeconds });
       }
@@ -189,12 +207,23 @@ class Lobby {
       players.push({
         id, name: p.name, ready: p.ready, spectator: p.spectator, admin: this.isAdmin(id),
         team: p.team, finalTeam: teams.has(id) ? teams.get(id) : null,
+        profile: p.profile,
       });
     }
     this.io.emit('lobby:update', {
       players, mode: this.mode, minPlayers: this.minPlayers(), blocker: this.blocker(),
+      settings: this.settings,
     });
   }
+}
+
+// Profile numbers come from the player's own device, so only small sanity
+// checks: non-negative integers, wins never above games.
+function cleanProfile(p) {
+  if (!p || typeof p !== 'object') return null;
+  const int = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(100000, Math.floor(v))) : 0);
+  const games = int(p.games);
+  return { games, wins: Math.min(games, int(p.wins)) };
 }
 
 module.exports = Lobby;

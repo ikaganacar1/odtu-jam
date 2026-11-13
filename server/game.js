@@ -21,6 +21,9 @@ class Game {
     this.rushAnnounced = false;
     this.spectators = new Set();
 
+    // round settings (admin-editable in the lobby; defaults from constants)
+    this.cfg = C.cleanSettings(options.settings);
+
     const entries = playerEntries.slice(0, C.MAX_PLAYERS);
     this.playerCount = entries.length;
     this.mode = options.mode === 'teams' && entries.length >= C.TEAM_MIN_PLAYERS ? 'teams' : 'ffa';
@@ -76,8 +79,8 @@ class Game {
       this.stats.set(id, s);
     });
     this.winCount = this.mode === 'teams'
-      ? C.teamWinCount(Math.max(...this.crates.map((c) => c.members.length)))
-      : C.WIN_COUNT;
+      ? this.cfg.teamWinBase + this.cfg.teamWinPerPlayer * Math.max(0, Math.max(...this.crates.map((c) => c.members.length)) - 1)
+      : this.cfg.winCount;
     // team mode: at most (teams × win − 1) mushrooms ever exist at once — 13 when 7 wins
     this.mushroomCap = this.mode === 'teams' ? C.teamMushroomCap(this.winCount) : null;
 
@@ -110,7 +113,7 @@ class Game {
   start() {
     if (this.tickTimer || this.ended) return;
     const now = Date.now();
-    this.endsAt = now + C.GAME_DURATION * 1000;
+    this.endsAt = now + this.cfg.duration * 1000;
     for (let i = 0; i < Math.ceil(this.playerCount * C.INITIAL_MUSHROOMS_PER_PLAYER); i++) this.spawnMushroom(true);
     this.scheduleSpawn(now);
     this.nextHotAt = now + this.hotInterval() * 1000;
@@ -125,7 +128,7 @@ class Game {
   }
 
   hotInterval() {
-    return C.HOT_FACTOR / Math.sqrt(this.playerCount);
+    return C.HOT_FACTOR / Math.sqrt(this.playerCount) / this.cfg.spawnRate;
   }
 
   isRush(now) {
@@ -143,6 +146,15 @@ class Game {
     if (now >= this.nextSpawnAt) {
       this.spawnMushroom();
       this.scheduleSpawn(now);
+    }
+    // mushrooms left on the ground too long rot away
+    if (this.cfg.rotTime > 0) {
+      const rotMs = this.cfg.rotTime * 1000;
+      for (const m of this.mushrooms.values()) {
+        if (now - m.born < rotMs) continue;
+        this.mushrooms.delete(m.id);
+        this.emitEvent({ kind: 'rot', type: m.type, x: Math.round(m.x), y: Math.round(m.y) });
+      }
     }
     if (now >= this.nextHotAt) {
       this.spawnHotMushroom();
@@ -256,7 +268,7 @@ class Game {
   // --- Mushrooms -----------------------------------------------------------
 
   scheduleSpawn(now) {
-    const base = clamp(C.SPAWN_FACTOR / Math.pow(this.playerCount, C.SPAWN_EXP), C.SPAWN_INTERVAL_MIN, C.SPAWN_INTERVAL_MAX);
+    const base = clamp(C.SPAWN_FACTOR / Math.pow(this.playerCount, C.SPAWN_EXP), C.SPAWN_INTERVAL_MIN, C.SPAWN_INTERVAL_MAX) / this.cfg.spawnRate;
     const jitter = 0.7 + Math.random() * 0.6;
     const rush = this.isRush(now) ? C.RUSH_MULT : 1;
     this.nextSpawnAt = now + base * jitter * 1000 / rush;
@@ -308,7 +320,7 @@ class Game {
 
   addGroundMushroom(type, x, y, hot = false) {
     const id = this.nextMushroomId++;
-    this.mushrooms.set(id, { id, type, x, y, hot });
+    this.mushrooms.set(id, { id, type, x, y, hot, born: Date.now() });
   }
 
   // Player takes a mushroom onto their back; its side effect is active while carried.
@@ -378,7 +390,7 @@ class Game {
       p.tackle.at = now;
       st.hits++;
       const hits = p.tackle.hits;
-      if (hits >= C.TACKLE_HITS) {
+      if (hits >= this.cfg.tackleHits) {
         const type = target.carrying;
         target.carrying = null;
         this.stun(target, now + C.SNATCH_STUN);
@@ -426,7 +438,7 @@ class Game {
     if (p.carrying || now < p.stunUntil || now < p.dashReadyAt) return;
     p.dashAngle = p.moving ? p.angle : p.facing;
     p.dashUntil = now + C.DASH_TIME;
-    p.dashReadyAt = now + C.DASH_COOLDOWN;
+    p.dashReadyAt = now + this.cfg.dashCooldown * 1000;
     p.dashHit = false;
     p.tackle = null;
   }
@@ -481,7 +493,10 @@ class Game {
       hotNextIn: Math.max(0, Math.ceil((this.nextHotAt - now) / 1000)),
       rush: this.endsAt > 0 && this.isRush(now),
       players,
-      mushrooms: [...this.mushrooms.values()].map((m) => ({ id: m.id, type: m.type, x: Math.round(m.x), y: Math.round(m.y) })),
+      mushrooms: [...this.mushrooms.values()].map((m) => ({
+        id: m.id, type: m.type, x: Math.round(m.x), y: Math.round(m.y),
+        rot: this.cfg.rotTime > 0 ? Math.max(0, this.cfg.rotTime * 1000 - (now - m.born)) : null,   // ms until it rots
+      })),
       crates: this.crates.map((c) => ({
         side: c.side, name: c.name, color: c.color, members: c.members,
         x: Math.round(c.x), y: Math.round(c.y), mushrooms: c.mushrooms,
@@ -490,6 +505,7 @@ class Game {
       timer: Math.max(0, Math.ceil((this.endsAt - now) / 1000)),
     };
     if (includeTerrain) {
+      state.cfg = this.cfg;
       state.bushes = this.bushes;
       state.muds = this.muds;
     }

@@ -110,6 +110,39 @@ CONSTANTS.teamMushroomCap = function (winCount) {
   return CONSTANTS.TEAMS.length * winCount - 1;
 };
 
+// Round settings an admin can change in the lobby (defaults = the values above).
+// Each: key, Turkish label, min, max, step, default.
+CONSTANTS.SETTINGS = [
+  { key: 'duration', label: 'Oyun süresi (sn)', min: 60, max: 600, step: 30, def: CONSTANTS.GAME_DURATION },
+  { key: 'winCount', label: 'Kazanma sayısı (herkes tek)', min: 2, max: 15, step: 1, def: CONSTANTS.WIN_COUNT },
+  { key: 'teamWinBase', label: 'Takım kazanma tabanı', min: 2, max: 20, step: 1, def: CONSTANTS.TEAM_WIN_BASE },
+  { key: 'teamWinPerPlayer', label: 'Takım: oyuncu başına ek', min: 0, max: 5, step: 1, def: CONSTANTS.TEAM_WIN_PER_PLAYER },
+  { key: 'spawnRate', label: 'Mantar çıkma hızı (×)', min: 0.5, max: 3, step: 0.25, def: 1 },
+  { key: 'rotTime', label: 'Mantar bozulma (sn, 0 = kapalı)', min: 0, max: 60, step: 5, def: 20 },
+  { key: 'dashCooldown', label: 'Dash bekleme (sn)', min: 0.5, max: 6, step: 0.5, def: CONSTANTS.DASH_COOLDOWN / 1000 },
+  { key: 'tackleHits', label: 'Kapmak için vuruş', min: 1, max: 5, step: 1, def: CONSTANTS.TACKLE_HITS },
+];
+
+CONSTANTS.defaultSettings = function () {
+  var out = {};
+  CONSTANTS.SETTINGS.forEach(function (d) { out[d.key] = d.def; });
+  return out;
+};
+
+// Fill missing keys with defaults; clamp + snap to step; ignore unknown keys.
+CONSTANTS.cleanSettings = function (input) {
+  var out = CONSTANTS.defaultSettings();
+  if (!input || typeof input !== 'object') return out;
+  CONSTANTS.SETTINGS.forEach(function (d) {
+    var v = Number(input[d.key]);
+    if (!isFinite(v)) return;
+    v = Math.min(d.max, Math.max(d.min, v));
+    v = Math.round((v - d.min) / d.step) * d.step + d.min;
+    out[d.key] = Math.round(v * 100) / 100;
+  });
+  return out;
+};
+
 CONSTANTS.isAdminName = function (name) {
   // Turkish-aware: İka / IKA / ıka all count as "ika"
   var n = String(name || '').trim().toLocaleLowerCase('tr').replace(/ı/g, 'i');

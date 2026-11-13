@@ -156,8 +156,42 @@ var token = (function () {
   return t;
 })();
 
+// Settings of the current round (sent with game:start / spectate / rejoin).
+var gameCfg = null;
+function gcfg(key) { return (gameCfg || C.defaultSettings())[key]; }
+function tackleHits() { return gcfg('tackleHits'); }
+
+// ---- persistent profile (this device only)
+function loadProfile() {
+  var p = null;
+  try { p = JSON.parse(localStorage.getItem('profile') || 'null'); } catch (e) {}
+  var base = { games: 0, wins: 0, deposits: 0, steals: 0, snatches: 0, dashHits: 0, best: 0 };
+  if (!p || typeof p !== 'object') return base;
+  for (var k in base) if (typeof p[k] === 'number' && isFinite(p[k])) base[k] = p[k];
+  return base;
+}
+function saveProfile(p) { try { localStorage.setItem('profile', JSON.stringify(p)); } catch (e) {} }
+var profile = loadProfile();
+
+// Badge shown next to names in the lobby, from games played / won.
+function profileBadge(p) {
+  if (!p) return '';
+  if (p.wins >= 25) return 'Efsane';
+  if (p.wins >= 10) return 'Usta';
+  if (p.games >= 5) return 'Toplayıcı';
+  return 'Çaylak';
+}
+function badgeTitle(p) { return p ? p.games + ' oyun, ' + p.wins + ' galibiyet' : ''; }
+
+function renderProfile() {
+  var p = profile;
+  $('profileBox').innerHTML = '<span class="tag">' + profileBadge(p) + '</span><b>Profilin</b> · ' + p.games + ' oyun · ' + p.wins + ' galibiyet' +
+    (p.games ? ' (%' + Math.round(p.wins / p.games * 100) + ')' : '') + ' · ' + p.steals + ' çalma · ' + p.snatches + ' kapma · ' + p.dashHits + ' dash';
+}
+renderProfile();
+
 function join() {
-  network.emit('join', { name: $('name').value || savedName(), token: token });
+  network.emit('join', { name: $('name').value || savedName(), token: token, profile: { games: profile.games, wins: profile.wins } });
   // re-login after a reload / reconnect if this tab already logged in as admin
   var pw = null;
   try { pw = sessionStorage.getItem('adminpw'); } catch (e) {}
@@ -183,7 +217,7 @@ network.on('admin:login', function (r) {
     var pw = $('adminPw').dataset.pending;
     if (pw) { try { sessionStorage.setItem('adminpw', pw); } catch (e) {} }
     $('adminPw').value = '';
-    $('adminMsg').textContent = '🛠️ Adminsin: oyuncu kartlarındaki 👁️ ile izleyiciye alabilir, ✖ ile lobiden atabilirsin.';
+    $('adminMsg').textContent = 'Adminsin: oyuncu kartlarındaki "İzle" ile izleyiciye alabilir, "At" ile lobiden atabilirsin.';
   } else {
     try { sessionStorage.removeItem('adminpw'); } catch (e) {}
     $('adminMsg').textContent = r.locked ? 'Çok fazla yanlış deneme. Sayfayı yenile.' : 'Admin şifresi yanlış.';
@@ -225,16 +259,19 @@ network.on('lobby:update', function (data) {
     var initial = escapeHtml((p.name || '?').trim().charAt(0).toUpperCase());
     return '<div class="chip' + (p.ready ? ' ready' : '') + (p.id === network.id ? ' me' : '') + '">' +
       '<span class="avatar" style="background:' + color + '">' + initial + '</span>' +
-      '<span class="nm">' + (p.admin ? '🛠️ ' : '') + escapeHtml(p.name) + (p.id === network.id ? ' (sen)' : '') +
-      (lobbyMode === 'teams' && p.team === null && !p.spectator ? ' <small>(oto)</small>' : '') + '</span>' +
-      '<span class="st">' + (p.spectator ? '👁️' : p.ready ? '✅' : '⏳') + '</span>' + adminTools(p) + '</div>';
+      // name on top, small tags (admin, rank, auto team) underneath so narrow chips don't cut the name
+      '<span class="nm"><span class="nmtext">' + escapeHtml(p.name) + (p.id === network.id ? ' (sen)' : '') + '</span>' +
+      '<span class="tags">' + (p.admin ? '<span class="tag admin">admin</span>' : '') +
+      (p.profile ? '<span class="tag" title="' + badgeTitle(p.profile) + '">' + profileBadge(p.profile) + '</span>' : '') +
+      (lobbyMode === 'teams' && p.team === null && !p.spectator ? '<span class="tag">oto</span>' : '') + '</span></span>' +
+      '<span class="st' + (p.spectator ? ' spec' : p.ready ? ' on' : '') + '" title="' + (p.spectator ? 'İzleyici' : p.ready ? 'Hazır' : 'Bekliyor') + '"></span>' + adminTools(p) + '</div>';
   }
   // admin-only buttons on other players' chips: move to/from spectators, kick
   function adminTools(p) {
     if (!amAdmin || p.id === network.id) return '';
     return '<span class="adm">' +
-      '<button data-adm-spec="' + p.id + '" data-val="' + (!p.spectator) + '" title="' + (p.spectator ? 'Oyuncu yap' : 'İzleyiciye al') + '">' + (p.spectator ? '🎮' : '👁️') + '</button>' +
-      '<button data-adm-kick="' + p.id + '" title="Lobiden at">✖</button></span>';
+      '<button data-adm-spec="' + p.id + '" data-val="' + (!p.spectator) + '" title="' + (p.spectator ? 'Oyuncu yap' : 'İzleyiciye al') + '">' + (p.spectator ? 'Oyna' : 'İzle') + '</button>' +
+      '<button data-adm-kick="' + p.id + '" title="Lobiden at">At</button></span>';
   }
   var html = '';
   if (lobbyMode === 'teams') {
@@ -253,16 +290,59 @@ network.on('lobby:update', function (data) {
   }
   if (specs.length) {
     html += amAdmin
-      ? '<div class="specs">👁️ İzleyiciler</div>' + specs.map(function (p) { return chip(p, '#555'); }).join('')
-      : '<div class="specs">👁️ İzleyiciler: ' + specs.map(function (p) { return escapeHtml(p.name); }).join(', ') + '</div>';
+      ? '<div class="specs">İzleyiciler</div>' + specs.map(function (p) { return chip(p, '#555'); }).join('')
+      : '<div class="specs">İzleyiciler: ' + specs.map(function (p) { return escapeHtml(p.name); }).join(', ') + '</div>';
   }
   $('players').innerHTML = html;
+  renderSettings(data.settings || C.defaultSettings(), amAdmin);
   $('modeHint').textContent = lobbyMode === 'teams'
     ? 'Kırmızı ve Mavi takım, ortak kasa. Takımını seç ya da "Otomatik" bırak.'
     : 'Herkes kendi kasası için oynar.';
   if (data.blocker === 'players') $('lobbyMsg').textContent = 'En az ' + minPlayers + ' oyuncu gerekli. Herkes hazır olunca başlar.';
   else if (data.blocker === 'teams') $('lobbyMsg').textContent = 'İki takımda da en az 1 oyuncu olmalı.';
 });
+// ---- round settings: admins edit them, everyone sees what's changed
+function fmtSetting(d, v) {
+  if (d.key === 'duration') return Math.floor(v / 60) + ':' + ('0' + (v % 60)).slice(-2);
+  if (d.key === 'rotTime' && v === 0) return 'kapalı';
+  if (d.key === 'spawnRate') return '×' + v;
+  return String(v);
+}
+function renderSettings(settings, admin) {
+  var box = $('settingsBox');
+  if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;  // don't fight a drag
+  if (admin) {
+    box.innerHTML = '<div class="section-title"><span>Oyun ayarları</span><button class="linkbtn" data-reset>Varsayılan</button></div>' +
+      C.SETTINGS.map(function (d) {
+        var v = settings[d.key];
+        return '<label class="set"><span>' + d.label + '</span>' +
+          '<input type="range" data-setting="' + d.key + '" min="' + d.min + '" max="' + d.max + '" step="' + d.step + '" value="' + v + '">' +
+          '<b data-val="' + d.key + '">' + fmtSetting(d, v) + '</b></label>';
+      }).join('');
+  } else {
+    var changed = C.SETTINGS.filter(function (d) { return settings[d.key] !== d.def; });
+    box.innerHTML = changed.length
+      ? '<div class="setsum">Ayarlar: ' + changed.map(function (d) { return d.label.replace(/ \(.*\)/, '') + ': <b>' + fmtSetting(d, settings[d.key]) + '</b>'; }).join(' · ') + '</div>'
+      : '';
+  }
+}
+$('settingsBox').addEventListener('input', function (e) {
+  var key = e.target.getAttribute && e.target.getAttribute('data-setting');
+  if (!key) return;
+  var d = C.SETTINGS.filter(function (x) { return x.key === key; })[0];
+  var label = $('settingsBox').querySelector('[data-val="' + key + '"]');
+  if (label) label.textContent = fmtSetting(d, Number(e.target.value));
+});
+$('settingsBox').addEventListener('change', function (e) {
+  var key = e.target.getAttribute && e.target.getAttribute('data-setting');
+  if (!key) return;
+  network.emit('admin:setting', { key: key, value: Number(e.target.value) });
+  e.target.blur();
+});
+$('settingsBox').addEventListener('click', function (e) {
+  if (e.target.hasAttribute && e.target.hasAttribute('data-reset')) network.emit('admin:setting', { key: '__reset__' });
+});
+
 network.on('lobby:countdown', function (d) {
   var el = $('countdown');
   if (d.seconds > 0) {
@@ -296,6 +376,7 @@ network.on('lobby:full', function () { $('lobbyMsg').textContent = 'Lobi dolu (e
 function setState(s, reset) {
   if (reset) { resetFeel(); renderPos = {}; interp = {}; trailClock = {}; lastCarrying = null; particles = []; floaters = []; hooks = []; bubbles = {}; decor = null; }
   if (s.bushes) terrain = { bushes: s.bushes, muds: s.muds || [] };
+  if (s.cfg) gameCfg = s.cfg;
   var prev = state;
   state = s;
   var now = performance.now();
@@ -357,7 +438,7 @@ network.on('game:event', function (e) {
     flashUntil[e.target] = t + 140;
     burst(e.x, e.y, '#fde047', 12, 260);
     hooks.push({ from: e.by, to: e.target, fx: e.fx, fy: e.fy, life: 0.28 });
-    floaters.push({ x: e.x, y: e.y - 50, text: e.hits + '/' + C.TACKLE_HITS, life: 0.8, color: '#fde047' });
+    floaters.push({ x: e.x, y: e.y - 50, text: e.hits + '/' + tackleHits(), life: 0.8, color: '#fde047' });
     if (e.target === me) addShake(11);
     else if (e.by === me) addShake(7);
   } else if (e.kind === 'snatch') {
@@ -392,7 +473,7 @@ network.on('game:event', function (e) {
     flashUntil[e.target] = t + 200;
     emote(e.by, '😤', 0.35);
     emote(e.target, '😵', 0.5);
-    if (e.hits) floaters.push({ x: e.x, y: e.y - 50, text: e.hits + '/' + C.TACKLE_HITS, life: 0.8, color: '#fde047' });
+    if (e.hits) floaters.push({ x: e.x, y: e.y - 50, text: e.hits + '/' + tackleHits(), life: 0.8, color: '#fde047' });
     if (e.defending) burst(e.x, e.y, '#fde047', 14, 300);
     if (e.target === me) addShake(e.defending ? 20 : 18);
     else if (e.by === me) addShake(12);
@@ -402,6 +483,9 @@ network.on('game:event', function (e) {
     if (state) Object.keys(state.players).forEach(function (id) { emote(id, '😮', 0.25); });
   } else if (e.kind === 'hot') {
     burst(0, 0, '#fde047', 14, 200);
+  } else if (e.kind === 'rot') {
+    burst(e.x, e.y, '#78716c', 12, 150);
+    burst(e.x, e.y, C.MUSHROOMS[e.type].color, 6, 120);
   } else if (e.kind === 'away') {
     toast('📶 ' + coloredName(e.name, e.slot) + ' bağlantısı koptu, ' + e.seconds + ' sn içinde dönebilir');
   } else if (e.kind === 'back') {
@@ -414,6 +498,20 @@ network.on('game:event', function (e) {
 var backTimer = null;
 network.on('game:end', function (r) {
   var iWon = r.winnerIds && r.winnerIds.indexOf(network.id) >= 0;
+  // persistent profile: only rounds I actually played in
+  var mine = (r.stats || []).filter(function (s) { return s.id === network.id; })[0];
+  if (mine && mode === 'playing') {
+    profile.games++;
+    if (iWon) profile.wins++;
+    profile.deposits += mine.deposits;
+    profile.steals += mine.steals;
+    profile.snatches += mine.snatches;
+    profile.dashHits += mine.dashHits;
+    profile.best = Math.max(profile.best, mine.deposits);
+    saveProfile(profile);
+    renderProfile();
+    network.emit('profile:update', { profile: { games: profile.games, wins: profile.wins } });
+  }
   var title;
   if (iWon) title = r.mode === 'teams' ? '🏆 Takımın kazandı!' : '🏆 Kazandın!';
   else if (r.winnerName) title = escapeHtml(r.winnerName) + (r.mode === 'teams' ? ' takımı kazandı!' : ' kazandı!');
@@ -590,7 +688,7 @@ function actionHint(me) {
   }
   if (bestId) {
     var hits = me.tackle && me.tackle.target === bestId ? me.tackle.hits : 0;
-    return 'Vur ' + (hits + 1) + '/' + C.TACKLE_HITS;
+    return 'Vur ' + (hits + 1) + '/' + tackleHits();
   }
   var cr = crateAt(me);
   if (cr && cr.side !== me.side && cr.mushrooms.length) return cr.defended ? 'Korunuyor' : 'Çal';
@@ -950,11 +1048,19 @@ function drawGroundMushrooms(t, from) {
     var m = state.mushrooms[i];
     if (!canSee(from, m.x, m.y) || !inView(m.x, m.y, 40)) continue;
     var bob = Math.sin(t / 300 + m.id) * 3;
+    // about to rot: shrink and blink faster and faster
+    var size = 46, alpha = 1, color = C.MUSHROOMS[m.type].color;
+    if (m.rot !== null && m.rot !== undefined && m.rot < 5000) {
+      var u = m.rot / 5000;
+      size = 46 * (0.65 + 0.35 * u);
+      alpha = 0.45 + 0.55 * Math.abs(Math.sin(t / (m.rot < 2000 ? 70 : 150)));
+      bob = 0;
+    }
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath();
-    ctx.ellipse(m.x, m.y + 18, 20, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(m.x, m.y + 18, 20 * size / 46, 6, 0, 0, Math.PI * 2);
     ctx.fill();
-    drawMushroom(m.x, m.y + bob, 46, C.MUSHROOMS[m.type].color);
+    drawMushroom(m.x, m.y + bob, size, color, alpha);
   }
 }
 
@@ -1079,10 +1185,10 @@ function drawPlayers(t, from, viewer) {
 
     // tackle progress pips over the victim
     if (hitsOn[id]) {
-      for (var h = 0; h < C.TACKLE_HITS; h++) {
+      for (var h = 0; h < tackleHits(); h++) {
         ctx.fillStyle = h < hitsOn[id] ? '#fde047' : 'rgba(0,0,0,0.45)';
         ctx.beginPath();
-        ctx.arc(pos.x + (h - (C.TACKLE_HITS - 1) / 2) * 16, pos.y + R + 16, 6, 0, Math.PI * 2);
+        ctx.arc(pos.x + (h - (tackleHits() - 1) / 2) * 16, pos.y + R + 16, 6, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1410,7 +1516,7 @@ function drawControls(hint, t, me) {
     ctx.strokeStyle = 'rgba(14,165,233,0.95)';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(dashBtn.x, dashBtn.y, dashBtn.r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - me.dashCd / C.DASH_COOLDOWN));
+    ctx.arc(dashBtn.x, dashBtn.y, dashBtn.r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - me.dashCd / (gcfg('dashCooldown') * 1000)));
     ctx.stroke();
   }
   ctx.fillStyle = canDash ? '#fff' : 'rgba(255,255,255,0.5)';

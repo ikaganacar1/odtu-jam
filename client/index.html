@@ -110,12 +110,16 @@
     .chip.me { border-color: rgba(255,255,255,0.5); }
     .chip.ready { background: rgba(132, 204, 22, 0.16); border-color: rgba(132, 204, 22, 0.5); }
     .avatar { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 700; color: #111; font-size: 14px; box-shadow: inset 0 -3px 0 rgba(0,0,0,0.2); }
-    .chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .chip .nm { overflow: hidden; flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+    .chip .nmtext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chip .tags { display: flex; gap: 3px; overflow: hidden; }
+    .chip .tags:empty { display: none; }
     .chip .st { font-size: 14px; }
     .empty { opacity: 0.35; border-style: dashed; }
     #lobbyMsg { color: var(--accent-2); font-size: 14px; min-height: 18px; margin-top: 10px; }
 
-    .how { list-style: none; display: grid; gap: 8px; font-size: 15px; line-height: 1.3; }
+    .how { list-style: none; display: grid; gap: 8px; font-size: 15px; line-height: 1.3; counter-reset: how; }
+    .how li::before { counter-increment: how; content: counter(how); flex: none; width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,0.08); color: var(--muted); font-size: 13px; font-weight: 700; display: grid; place-items: center; }
     .how li { display: flex; gap: 10px; align-items: flex-start; }
     .how .ic { width: 28px; height: 28px; flex: none; border-radius: 9px; background: rgba(255,255,255,0.08); display: grid; place-items: center; font-size: 16px; }
     .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -149,7 +153,21 @@
     .teamhead { font-weight: 700; font-size: 14px; }
     .specs { grid-column: 1 / -1; color: var(--muted); font-size: 13px; margin-top: 4px; }
     .chip small { color: var(--muted); font-size: 11px; }
+    .tag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; padding: 0 5px; border-radius: 5px; background: rgba(255,255,255,0.1); color: var(--muted); white-space: nowrap; }
+    .tag.admin { background: rgba(250,204,21,0.2); color: var(--accent-2); }
+    .st { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.2); flex: none; }
+    .st.on { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+    .st.spec { background: transparent; border: 2px solid var(--muted); width: 8px; height: 8px; }
     .admin-row { margin-top: 8px; }
+    #profileBox { font-size: 13px; color: var(--muted); margin-top: 8px; }
+    #profileBox b { color: var(--text); }
+    #profileBox .pb { font-size: 16px; }
+    #settingsBox .set { display: grid; grid-template-columns: 1fr 120px 52px; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 2px 0; }
+    #settingsBox .set b { color: var(--text); text-align: right; }
+    #settingsBox input[type=range] { width: 100%; accent-color: #facc15; }
+    #settingsBox .setsum { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    #settingsBox .setsum b { color: var(--accent-2); }
+    .linkbtn { font: inherit; font-size: 12px; background: none; border: none; color: var(--accent-2); cursor: pointer; text-transform: none; letter-spacing: 0; }
     #adminMsg { font-size: 13px; color: var(--accent-2); margin-top: 6px; min-height: 0; }
     .admin-row .btn { font-size: 16px; padding: 10px 14px; }
     .chip .adm { display: flex; gap: 4px; margin-left: 2px; }
@@ -215,14 +233,16 @@
           <button id="adminBtn" class="btn">Admin girişi</button>
         </div>
         <div id="adminMsg"></div>
+        <div id="profileBox"></div>
         <div class="section-title"><span>Mod</span></div>
-        <div class="modes"><button data-mode="teams">⚔️ Takım</button><button data-mode="ffa">🍄 Herkes tek</button></div>
+        <div class="modes"><button data-mode="teams">Takım</button><button data-mode="ffa">Herkes tek</button></div>
         <div id="modeHint"></div>
+        <div id="settingsBox"></div>
         <div class="picker">
           <button data-team="0" class="red">Kırmızı</button>
           <button data-team="1" class="blue">Mavi</button>
           <button data-team="auto">Otomatik</button>
-          <button data-team="spec">👁️ İzle</button>
+          <button data-team="spec">İzle</button>
         </div>
         <div class="section-title"><span>Oyuncular</span><span id="playerCount"></span></div>
         <div id="players"></div>
@@ -231,15 +251,15 @@
       <div class="panel">
         <div class="section-title" style="margin-top:0"><span>Nasıl oynanır</span></div>
         <ul class="how">
-          <li><span class="ic">🍄</span><span>Haritada çıkan mantarları <b>kendi kasana</b> taşı. Sırtında tek mantar taşıyabilirsin.</span></li>
-          <li><span class="ic">🥊</span><span>Mantar taşıyan birine <b>3 kez vur</b>: her vuruşta onu kancayla çekersin, üçüncüde mantarını kaparsın.</span></li>
-          <li><span class="ic">💨</span><span>Elin boşken <b>dash</b> at; birine çarparsan sersemler.</span></li>
-          <li><span class="ic">🫳</span><span>Başkasının kasasından <b>çal</b> (sahibi başındaysa çalınamaz) ya da kasasına bilerek <b>koy</b>.</span></li>
-          <li><span class="ic">🌳</span><span><b>Çalıda</b> saklan, <b>çamur</b> yavaşlatır, <b>ortadaki alanda</b> sık mantar çıkar. Son 30 sn mantar yağmuru!</span></li>
+          <li><span>Haritada çıkan mantarları <b>kendi kasana</b> taşı. Sırtında tek mantar taşıyabilirsin.</span></li>
+          <li><span>Mantar taşıyan birine <b>3 kez vur</b>: her vuruşta onu kancayla çekersin, üçüncüde mantarını kaparsın.</span></li>
+          <li><span>Elin boşken <b>dash</b> at; birine çarparsan sersemler.</span></li>
+          <li><span>Başkasının kasasından <b>çal</b> (sahibi başındaysa çalınamaz) ya da kasasına bilerek <b>koy</b>.</span></li>
+          <li><span><b>Çalıda</b> saklan, <b>çamur</b> yavaşlatır, <b>ortadaki alanda</b> sık mantar çıkar. Son 30 sn mantar yağmuru!</span></li>
         </ul>
         <div class="section-title"><span>Mantarlar — taşıdığın sürece etkiler</span></div>
         <div class="legend" id="legend"></div>
-        <div class="keys">📱 Sol alt köşede sürükle: hareket · sağda aksiyon ve dash tuşları<br>⌨️ <kbd>WASD</kbd>/<kbd>oklar</kbd> hareket · <kbd>Boşluk</kbd>/<kbd>E</kbd> aksiyon · <kbd>Shift</kbd>/<kbd>Q</kbd> dash</div>
+        <div class="keys">Telefon: sol alt köşede sürükle = hareket, sağda aksiyon ve dash tuşları<br>Klavye: <kbd>WASD</kbd>/<kbd>oklar</kbd> hareket · <kbd>Boşluk</kbd>/<kbd>E</kbd> aksiyon · <kbd>Shift</kbd>/<kbd>Q</kbd> dash</div>
       </div>
     </div>
   </div>
@@ -263,9 +283,9 @@
   </div>
 
   <script src="socket.io/socket.io.js"></script>
-  <script src="shared/constants.js?v=17"></script>
-  <script src="network/socket.js?v=17"></script>
-  <script src="main.js?v=17"></script>
-  <script src="feel.js?v=17"></script>
+  <script src="shared/constants.js?v=20"></script>
+  <script src="network/socket.js?v=20"></script>
+  <script src="main.js?v=20"></script>
+  <script src="feel.js?v=20"></script>
 </body>
 </html>

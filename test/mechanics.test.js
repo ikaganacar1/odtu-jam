@@ -254,3 +254,33 @@ test('free-for-all has no total mushroom cap', (t) => {
   assert.equal(game.mushroomCap, null);
   assert.equal(game.capReached(), false);
 });
+
+test('ground mushrooms rot away after rotTime seconds', (t) => {
+  const { game, events, clock } = setup(t);
+  game.addGroundMushroom('speed', 100, 100);
+  const id = [...game.mushrooms.keys()][0];
+  clock.tick(game.cfg.rotTime * 1000 - 500);
+  assert.ok(game.mushrooms.has(id));
+  assert.ok(game.getFullState().mushrooms[0].rot <= 500);
+  clock.tick(1000);
+  assert.equal(game.mushrooms.has(id), false);
+  assert.ok(events.some((e) => e.event === 'game:event' && e.data.kind === 'rot'));
+});
+
+test('round settings change duration, win count, tackle hits, dash cooldown and rot', (t) => {
+  useClock(t, { date: true });
+  const entries = [['a', { name: 'A' }], ['b', { name: 'B' }]];
+  const game = new Game({ emit() {} }, entries, () => {}, {
+    settings: { duration: 120, winCount: 3, tackleHits: 2, dashCooldown: 1, rotTime: 0, spawnRate: 2, bogus: 9 },
+  });
+  game.start();
+  assert.equal(game.endsAt - Date.now(), 120000);
+  assert.equal(game.winCount, 3);
+  assert.equal(game.cfg.tackleHits, 2);
+  assert.equal(game.cfg.bogus, undefined);
+  game.handleDash('a');
+  assert.equal(game.players.get('a').dashReadyAt - Date.now(), 1000);
+  assert.equal(game.getFullState().cfg.rotTime, 0);
+  assert.equal(game.getFullState(Date.now(), false).cfg, undefined, 'cfg only in full states');
+  game.endGame('timeout');
+});

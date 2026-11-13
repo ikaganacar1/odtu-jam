@@ -189,3 +189,33 @@ test('only players named like an admin can kick or move others to spectators', (
   lobby.setName('admin', 'Normal');
   assert.equal(lobby.isAdmin('admin'), false);
 });
+
+test('only a logged-in admin can change round settings; values are clamped', (t) => {
+  useClock(t);
+  const lobby = new Lobby({ emit() {} });
+  let started = null;
+  lobby.onGameStart = (entries, mode, spectators, settings) => { started = settings; };
+  lobby.addPlayer({ id: 'admin', emit() {} }, 'ika');
+  lobby.addPlayer({ id: 'a', emit() {} }, 'Ali');
+  assert.equal(lobby.setSetting('admin', 'duration', 300), false, 'not logged in yet');
+  lobby.login('admin', 'pw', 'pw');
+  assert.equal(lobby.setSetting('a', 'duration', 300), false);
+  assert.equal(lobby.setSetting('admin', 'duration', 300), true);
+  assert.equal(lobby.setSetting('admin', 'winCount', 999), true);
+  assert.equal(lobby.settings.winCount, 15, 'clamped to max');
+  assert.equal(lobby.setSetting('admin', 'nope', 1), false);
+  lobby.setSetting('admin', '__reset__');
+  assert.deepEqual(lobby.settings, C.defaultSettings());
+  lobby.setSetting('admin', 'duration', 240);
+  lobby.setReady('admin', true);
+  lobby.setReady('a', true);
+});
+
+test('lobby profiles are sanitised (wins never above games)', (t) => {
+  useClock(t);
+  const lobby = new Lobby({ emit() {} });
+  lobby.addPlayer({ id: 'a', emit() {} }, 'A', null, { games: 3.7, wins: 99 });
+  assert.deepEqual(lobby.players.get('a').profile, { games: 3, wins: 3 });
+  lobby.setProfile('a', { games: -5, wins: 'x' });
+  assert.deepEqual(lobby.players.get('a').profile, { games: 0, wins: 0 });
+});

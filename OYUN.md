@@ -108,6 +108,37 @@ Admin, lobideki oyuncu kartlarındaki butonlarla:
 
 Admin adının yanında 🛠️ görünür. Adını admin olmayan bir isimle değiştirirse yetkisi gider. Aynı sekmede sayfa yenilenince giriş otomatik tekrarlanır. Bir bağlantıdan en fazla 10 şifre denemesi yapılabilir.
 
+## Admin ayar paneli
+
+Admin girişi yapan, lobide **Oyun ayarları** bölümünden bir sonraki oyunun ayarlarını kaydırıcılarla değiştirebilir (**Varsayılan** hepsini sıfırlar). Diğer oyuncular lobide sadece değiştirilmiş ayarların özetini görür.
+
+| Ayar | Aralık | Varsayılan |
+| --- | --- | --- |
+| Oyun süresi | 1–10 dk | 3 dk |
+| Kazanma sayısı (herkes tek) | 2–15 | 5 |
+| Takım kazanma tabanı / oyuncu başına ek | 2–20 / 0–5 | 5 / 2 |
+| Mantar çıkma hızı | ×0.5–×3 | ×1 |
+| Mantar bozulma | kapalı veya 5–60 sn | 20 sn |
+| Dash bekleme | 0.5–6 sn | 2.5 sn |
+| Kapmak için vuruş | 1–5 | 3 |
+
+## Bozulan mantar
+
+Yerde (merkez alan dahil) **20 saniyeden** uzun kalan mantar bozulup kaybolur. Son 5 saniyede küçülür ve giderek hızlanan bir yanıp sönmeyle uyarır. Bozulunca küçük bir duman çıkar. Takım modunda bozulan mantar toplam sınırdan düşer, yerine yenisi çıkabilir. Süre admin panelinden değiştirilebilir veya kapatılabilir.
+
+## Profil
+
+Her cihaz kendi profilini tutar (tarayıcıda saklanır): oynanan oyun, galibiyet, kazanma oranı, toplam çalma, kapma ve dash. Lobide adının altında seviyen görünür:
+
+| Seviye | Koşul |
+| --- | --- |
+| Çaylak | ilk oyunlar |
+| Toplayıcı | 5+ oyun |
+| Usta | 10+ galibiyet |
+| Efsane | 25+ galibiyet |
+
+Profil cihazdan geldiği için doğrulanmaz; eğlence amaçlıdır.
+
 ## Bağlantı kopması
 
 Oyun sırasında bağlantın koparsa (internet gitti, sayfa yenilendi) **30 saniye** içinde aynı sekmeden geri dönersen oyuna kaldığın yerden devam edersin: aynı takım, aynı kasa, aynı istatistikler. Beklerken karakterin olduğu yerde soluk ve 📶 işaretiyle durur, sırtındaki mantar yere düşer, kasasını savunamaz. 30 saniyede dönmezsen oyundan çıkmış sayılırsın.
@@ -160,7 +191,7 @@ Oyunun dengesi `shared/constants.js` içinden değiştirilir. Önemlileri:
 
 Spawn ayarları bot simülasyonuyla, bir oyunun 2–3 dakika sürmesi hedeflenerek seçildi (botlarla 2–10 oyuncu ve takım modunda medyan ~95–155 sn; gerçek oyuncular daha yavaş olduğu için biraz daha uzun sürer). Oyun çok kısa gelirse `SPAWN_FACTOR` ve `HOT_FACTOR`'u artırın.
 
-> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=17` sayılarını bir artırın.
+> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=20` sayılarını bir artırın.
 
 ## Çalıştırma
 

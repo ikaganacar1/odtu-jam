@@ -55,7 +55,7 @@ function isPayload(data) {
   return data !== null && typeof data === 'object' && !Array.isArray(data);
 }
 
-lobby.onGameStart = (playerEntries, mode, spectatorIds = []) => {
+lobby.onGameStart = (playerEntries, mode, spectatorIds = [], settings = {}) => {
   if (game) return;
   lobby.setGameActive(true);
   console.log('Game starting with', playerEntries.length, 'players');
@@ -65,7 +65,7 @@ lobby.onGameStart = (playerEntries, mode, spectatorIds = []) => {
     lobby.setGameActive(false);
     lobby.resetReady();
     console.log('Returned to lobby');
-  }, { mode });
+  }, { mode, settings });
   game = round;
   game.start();
   // lobby players who chose to watch
@@ -83,7 +83,7 @@ io.on('connection', (socket) => {
     const token = cleanToken(data.token);
     if (game && token && game.rejoin(token, socket.id)) {
       // back into the running round with the same player, crate and stats
-      lobby.addPlayer(socket, cleanName(data.name), token);
+      lobby.addPlayer(socket, cleanName(data.name), token, data.profile);
       socket.emit('game:rejoin', game.getFullState());
       return;
     }
@@ -92,7 +92,7 @@ io.on('connection', (socket) => {
       socket.emit('game:spectate', game.getFullState());
       return;
     }
-    lobby.addPlayer(socket, cleanName(data.name), token);
+    lobby.addPlayer(socket, cleanName(data.name), token, data.profile);
   });
 
   socket.on('name:update', (data) => {
@@ -144,6 +144,16 @@ io.on('connection', (socket) => {
       target.emit('lobby:kicked');
       target.disconnect(true);
     }
+  });
+
+  socket.on('profile:update', (data) => {
+    if (!isPayload(data) || !isPayload(data.profile)) return;
+    lobby.setProfile(socket.id, data.profile);
+  });
+
+  socket.on('admin:setting', (data) => {
+    if (!isPayload(data) || typeof data.key !== 'string' || (data.key !== '__reset__' && !Number.isFinite(data.value)) || game) return;
+    lobby.setSetting(socket.id, data.key, data.value);
   });
 
   socket.on('admin:spectate', (data) => {
