@@ -67,7 +67,7 @@ To use a different public port, change the left side of `"25566:3000"` in `docke
 
 Client → server: `join {name}`, `name:update {name}`, `ready {ready}`, `mode:set {mode}`, `input {angle, moving}`, `action`, `dash`
 
-Server → client: `lobby:update {players}`, `lobby:countdown {seconds}`, `lobby:full`, `game:start state`, `game:spectate state`, `game:state state`, `game:event {kind: hit|snatch|steal|deposit|dashHit|rush|hot|left, ...}`, `game:end {reason, winnerId, winnerName, scores}`
+Server → client: `lobby:update {players, mode, minPlayers}`, `lobby:countdown {seconds}`, `lobby:full`, `game:start state`, `game:spectate state`, `game:state state`, `game:event {kind: hit|snatch|steal|deposit|dashHit|rush|hot|left, ...}`, `game:end {reason, mode, winnerSide, winnerName, winnerIds, scores, stats, awards}`
 
 ## Config
 
