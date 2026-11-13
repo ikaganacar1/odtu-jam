@@ -14,7 +14,7 @@
 - One action button: pick up / drop / deposit / give / hit / steal, depending on where you stand.
 - Screen shake, hit flashes and particles for impact.
 
-All tunables (map size, crate positions, spawn rates, effect durations…) are in `shared/constants.js`.
+All tunables (map size, crate positions, spawn rates, effect strengths…) are in `shared/constants.js`.
 Effects are applied in `server/game.js` (`tick`) and drawn in `client/main.js`.
 
 ---
