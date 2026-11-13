@@ -2,6 +2,8 @@
 
 2–4 player browser game, played on phones in landscape (keyboard works too).
 
+📄 **Oyunun Türkçe özeti: [OYUN.md](OYUN.md)** — kurallar, mantarlar, kontroller, ayarlar.
+
 - Everyone spawns on their own crate. Mushrooms pop up at random places and times.
 - You carry **one** mushroom on your back. Bring it to your crate.
 - You can steal mushrooms from other players' crates.
