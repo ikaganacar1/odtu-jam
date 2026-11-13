@@ -8,7 +8,9 @@ var dpr = 1;
 var view = { w: 0, h: 0 };
 var cam = { x: 0, y: 0, scale: 1 };
 var state = null;          // latest server snapshot
-var renderPos = {};        // id -> smoothed {x, y}
+var renderPos = {};        // id -> rendered {x, y}
+var interp = {};           // id -> {fx, fy, tx, ty, t0}: move linearly from the last rendered spot to the newest server spot over one tick
+var terrain = { bushes: [], muds: [] };   // static map features, sent once with game:start / game:spectate
 var mode = 'lobby';        // lobby | playing | spectating | result
 var lobbyMode = 'ffa';     // game mode chosen in the lobby: ffa | teams
 var wasSpectator = false;
@@ -20,8 +22,10 @@ var isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 var lastCarrying = null;
 
 // juice
-var shake = { mag: 0 };
+var shake = { mag: 0, x: 0, y: 0 };
 var particles = [];        // {x, y, vx, vy, life, max, color, size}
+var MAX_PARTICLES = 300;
+var trailClock = {};       // id -> seconds since last dash-trail particle
 var floaters = [];         // {x, y, text, life, color}
 var hooks = [];            // {from, to, life} hook line from hitter to carrier
 var flashUntil = {};       // playerId -> time (ms) the hit flash ends
@@ -74,10 +78,13 @@ function tryFullscreen() {
     }).catch(function () {});
   } catch (e) {}
 }
-document.addEventListener('pointerdown', function (e) {
+// Requested on click/pointerup (not pointerdown): entering fullscreen reflows the
+// page, and doing that mid-tap made the tapped lobby button miss its click.
+document.addEventListener('click', function (e) {
   if (e.target && e.target.tagName === 'INPUT') return;   // don't fight the keyboard
   tryFullscreen();
-}, true);
+});
+canvas.addEventListener('pointerup', tryFullscreen);
 
 // ---------------------------------------------------------------- lobby
 
@@ -176,9 +183,16 @@ network.on('lobby:full', function () { $('lobbyMsg').textContent = 'Lobi dolu (e
 // ---------------------------------------------------------------- game events
 
 function setState(s, reset) {
-  if (reset) { renderPos = {}; lastCarrying = null; particles = []; floaters = []; hooks = []; bubbles = {}; decor = null; }
+  if (reset) { renderPos = {}; interp = {}; trailClock = {}; lastCarrying = null; particles = []; floaters = []; hooks = []; bubbles = {}; decor = null; }
+  if (s.bushes) terrain = { bushes: s.bushes, muds: s.muds || [] };
   var prev = state;
   state = s;
+  var now = performance.now();
+  for (var pid in s.players) {
+    var sp = s.players[pid];
+    var cur = renderPos[pid] || (renderPos[pid] = { x: sp.x, y: sp.y });
+    interp[pid] = { fx: cur.x, fy: cur.y, tx: sp.x, ty: sp.y, t0: now };
+  }
   if (!decor || decor.radius !== s.mapRadius) decor = buildDecor(s.mapRadius);
   var me = s.players[network.id];
   var carrying = me ? me.carrying : null;
@@ -456,7 +470,7 @@ function actionHint(me) {
 
 // ---------------------------------------------------------------- juice
 
-function addShake(m) { shake.mag = Math.min(28, Math.max(shake.mag, m)); }
+function addShake(m) { shake.mag = Math.min(12, Math.max(shake.mag, m * 0.55)); }
 
 function emote(id, emoji) { bubbles[id] = { emoji: emoji, until: performance.now() + 1700 }; }
 
@@ -497,17 +511,27 @@ function frame(t) {
   ctx.fillRect(0, 0, view.w, view.h);
   if (!state) return;
 
-  var k = 1 - Math.exp(-dt * 18);
+  // Linear interpolation from where we drew the player to the newest server
+  // position over one tick: constant speed between 20 Hz snapshots (also during
+  // a dash), instead of an exponential chase that snapped in steps.
   for (var id in state.players) {
     var p = state.players[id];
     var r = renderPos[id] || (renderPos[id] = { x: p.x, y: p.y });
-    var kk = p.dashing ? 1 - Math.exp(-dt * 40) : k;
-    r.x += (p.x - r.x) * kk;
-    r.y += (p.y - r.y) * kk;
-    if (p.dashing && Math.random() < 0.8) {
-      particles.push({ x: r.x, y: r.y, vx: 0, vy: 0, life: 0.25, max: 0.25, color: hexA(playerColor(p), 0.6), size: C.PLAYER_RADIUS * 0.8 });
+    var it = interp[id];
+    if (it) {
+      var a = Math.min(1, (t - it.t0) / C.TICK_INTERVAL);
+      r.x = it.fx + (it.tx - it.fx) * a;
+      r.y = it.fy + (it.ty - it.fy) * a;
+    }
+    if (p.dashing) {
+      trailClock[id] = (trailClock[id] || 0) + dt;
+      if (trailClock[id] >= 0.03) {           // fixed rate, independent of refresh rate
+        trailClock[id] = 0;
+        particles.push({ x: r.x, y: r.y, vx: 0, vy: 0, life: 0.25, max: 0.25, color: hexA(playerColor(p), 0.6), size: C.PLAYER_RADIUS * 0.8 });
+      }
     }
   }
+  if (particles.length > MAX_PARTICLES) particles.splice(0, particles.length - MAX_PARTICLES);
   updateJuice(dt);
 
   var me = state.players[network.id];
@@ -524,8 +548,10 @@ function frame(t) {
     cam.x = 0;
     cam.y = 0;
   }
-  var sx = (Math.random() * 2 - 1) * shake.mag;
-  var sy = (Math.random() * 2 - 1) * shake.mag;
+  // Smooth shake: a few summed sines instead of a new random offset every
+  // frame (which looked like tearing on 60–120 Hz screens).
+  var sx = shake.mag * (Math.sin(t * 0.061) * 0.6 + Math.sin(t * 0.137 + 1.3) * 0.4);
+  var sy = shake.mag * (Math.sin(t * 0.053 + 2.1) * 0.6 + Math.sin(t * 0.119 + 0.4) * 0.4);
 
   // Only the Kör (blind) mushroom limits sight; otherwise the follow camera
   // itself is what limits how much of the big map you see.
@@ -600,8 +626,8 @@ function drawMap(t) {
   ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
 
   // mud
-  for (var m = 0; m < state.muds.length; m++) {
-    var mud = state.muds[m];
+  for (var m = 0; m < terrain.muds.length; m++) {
+    var mud = terrain.muds[m];
     if (!inView(mud.x, mud.y, mud.r)) continue;
     ctx.fillStyle = '#5b3a1a';
     ctx.beginPath(); ctx.ellipse(mud.x, mud.y, mud.r, mud.r * 0.86, 0.3, 0, Math.PI * 2); ctx.fill();
@@ -646,8 +672,8 @@ function drawMap(t) {
     ctx.lineDashOffset = -t / 40;
     ctx.beginPath(); ctx.arc(0, 0, C.HOT_RADIUS, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
-    var label = '🍄 ' + state.hotNextIn + 's';
-    outlinedText(label, 0, -C.HOT_RADIUS - 16, worldFont(14, 26), '#fde047');
+    ctx.lineDashOffset = 0;
+    outlinedText(state.hotNextIn + 's', 0, -C.HOT_RADIUS - 16, worldFont(14, 26), '#fde047', '🍄');
   }
 
   ctx.strokeStyle = '#2b4a0e';
@@ -657,8 +683,8 @@ function drawMap(t) {
 
 function drawBushes(viewer) {
   var inMine = viewer && viewer.bush;
-  for (var i = 0; i < state.bushes.length; i++) {
-    var b = state.bushes[i];
+  for (var i = 0; i < terrain.bushes.length; i++) {
+    var b = terrain.bushes[i];
     if (!inView(b.x, b.y, b.r + 20)) continue;
     // the bush you're standing in turns see-through for you
     var mine = inMine && dist(viewer, b) < b.r;
@@ -698,6 +724,7 @@ function drawCrates() {
     ctx.fill();
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
 
     // wooden box
     var s = 64;
@@ -712,22 +739,35 @@ function drawCrates() {
     ctx.moveTo(c.x - s / 2, c.y + s / 6); ctx.lineTo(c.x + s / 2, c.y + s / 6);
     ctx.stroke();
 
-    // stored mushrooms in an arc (top of the stack is stolen first)
+    // stored mushrooms (top of the stack is stolen first): an arc of icons for
+    // small win counts, a segmented bar for big team crates so it stays readable
     var win = state.winCount;
-    for (var j = 0; j < win; j++) {
-      var a = Math.PI + (j / Math.max(1, win - 1)) * Math.PI;
-      var rr = win > 6 ? 62 : 54;
-      var mx = c.x + Math.cos(a) * rr, my = c.y + Math.sin(a) * (rr * 0.8) + 18;
-      if (j < c.mushrooms.length) drawMushroom(mx, my, win > 6 ? 22 : 28, C.MUSHROOMS[c.mushrooms[j]].color);
-      else {
-        ctx.fillStyle = 'rgba(0,0,0,0.25)';
-        ctx.beginPath(); ctx.arc(mx, my - 4, 6, 0, Math.PI * 2); ctx.fill();
+    if (win <= 7) {
+      for (var j = 0; j < win; j++) {
+        var a = Math.PI + (j / Math.max(1, win - 1)) * Math.PI;
+        var mx = c.x + Math.cos(a) * 54, my = c.y + Math.sin(a) * 43 + 18;
+        if (j < c.mushrooms.length) drawMushroom(mx, my, win > 5 ? 24 : 28, C.MUSHROOMS[c.mushrooms[j]].color);
+        else {
+          ctx.fillStyle = 'rgba(0,0,0,0.25)';
+          ctx.beginPath(); ctx.arc(mx, my - 4, 6, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    } else {
+      var bw = 120, bh = 14, gap = 2, bx = c.x - bw / 2, by = c.y - 58;
+      var segW = (bw - gap * (win - 1)) / win;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      roundRect(bx - 4, by - 4, bw + 8, bh + 8, 6);
+      ctx.fill();
+      for (var q = 0; q < win; q++) {
+        ctx.fillStyle = q < c.mushrooms.length ? C.MUSHROOMS[c.mushrooms[q]].color : 'rgba(255,255,255,0.12)';
+        ctx.fillRect(bx + q * (segW + gap), by, segW, bh);
       }
     }
 
     // defended shield
-    if (c.defended) outlinedText('🛡️', c.x + 44, c.y - 30, 26, '#fff');
-    if (lead === c.side) outlinedText('👑', c.x - 44, c.y - 30, 26, '#fff');
+    var iconY = win <= 7 ? c.y - 30 : c.y - 82;
+    if (c.defended) emojiText('🛡️', c.x + 44, iconY, 26);
+    if (lead === c.side) emojiText('👑', c.x - 44, iconY, 26);
 
     var label = c.name + (mine && state.mode !== 'teams' ? ' (sen)' : '') + '  ' + c.mushrooms.length + '/' + win;
     outlinedText(label, c.x, c.y + C.CRATE_RADIUS + 26, worldFont(12, 20), '#fff');
@@ -765,6 +805,7 @@ function drawHooks() {
     ctx.setLineDash([10, 6]);
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
     // hook head
     var ang = Math.atan2(b.y - a.y, b.x - a.x);
     ctx.save();
@@ -826,6 +867,7 @@ function drawPlayers(t, from, viewer) {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
 
     // body (squashes + flashes white when hit, stretches while dashing)
     var flashing = flashUntil[id] && t < flashUntil[id];
@@ -862,7 +904,7 @@ function drawPlayers(t, from, viewer) {
     if (stunned) {
       for (var st = 0; st < 3; st++) {
         var sa = t / 220 + st * 2.1;
-        outlinedText('★', pos.x + Math.cos(sa) * 22, pos.y - R - 6 + Math.sin(sa) * 6, 16, '#fde047');
+        drawStar(pos.x + Math.cos(sa) * 22, pos.y - R - 12 + Math.sin(sa) * 6, 7);
       }
     }
 
@@ -879,8 +921,8 @@ function drawPlayers(t, from, viewer) {
     }
 
     var ny = pos.y - R - (p.carrying ? 46 : 12);
-    var crown = lead !== null && state.crates[lead].members.indexOf(id) >= 0 ? '👑 ' : '';
-    outlinedText(crown + p.name, pos.x, ny, worldFont(11, 16), state.mode === 'teams' ? color : '#fff');
+    var crown = lead !== null && state.crates[lead].members.indexOf(id) >= 0 ? '👑' : '';
+    outlinedText(p.name, pos.x, ny, worldFont(11, 16), state.mode === 'teams' ? color : '#fff', crown);
     ctx.globalAlpha = 1;
   }
 }
@@ -1188,14 +1230,45 @@ function drawLabel(text, x, y) {
 
 // ---------------------------------------------------------------- helpers
 
-function outlinedText(text, x, y, size, color) {
+// Text with a dark outline. An optional emoji is drawn to the left with
+// fillText only: stroking color-emoji glyphs renders jagged boxes on Chrome/Android.
+function outlinedText(text, x, y, size, color, emoji) {
   ctx.font = 'bold ' + size + 'px Fredoka, system-ui, sans-serif';
   ctx.textAlign = 'center';
+  if (emoji) {
+    var tw = text ? ctx.measureText(text).width : 0;
+    var ew = size * 1.15;
+    ctx.fillStyle = '#fff';
+    ctx.fillText(emoji, x - tw / 2 - (text ? ew * 0.3 : 0), y);
+    x += ew / 2;
+    if (!text) return;
+  }
   ctx.lineWidth = Math.max(3, size * 0.22);
   ctx.strokeStyle = 'rgba(0,0,0,0.6)';
   ctx.strokeText(text, x, y);
   ctx.fillStyle = color;
   ctx.fillText(text, x, y);
+}
+
+function drawStar(x, y, r) {
+  ctx.fillStyle = '#fde047';
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (var i = 0; i < 10; i++) {
+    var a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+    ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function emojiText(emoji, x, y, size) {
+  ctx.font = size + 'px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(emoji, x, y);
 }
 
 function toast(html) {

@@ -116,3 +116,38 @@ test('team mode falls back to free-for-all with too few players', (t) => {
   const { game } = setup(t, { players: 2, mode: 'teams' });
   assert.equal(game.mode, 'ffa');
 });
+
+test('a dash hits a target it passes between two ticks (no tunneling)', (t) => {
+  const { game, clock, p, place } = setup(t);
+  // one tick of dash moves ~65 units; put the target where neither endpoint is within the hit radius
+  place('p0', 0, 0);
+  place('p1', 32, 50);
+  game.handleInput('p0', { angle: 0, moving: true });
+  game.handleDash('p0');
+  clock.tick(C.TICK_INTERVAL);
+  assert.ok(p('p1').stunUntil > Date.now(), 'target on the swept path is stunned');
+});
+
+test('getting stunned cancels a dash in progress', (t) => {
+  const { game, clock, p, place } = setup(t);
+  place('p0', 0, 0);
+  place('p1', 300, 0);
+  game.handleInput('p1', { angle: Math.PI, moving: true });
+  game.handleDash('p1');
+  assert.ok(p('p1').dashUntil > Date.now());
+  game.stun(p('p1'), Date.now() + 500);
+  assert.equal(p('p1').dashUntil, 0);
+  const x = p('p1').x;
+  clock.tick(C.TICK_INTERVAL);
+  assert.equal(p('p1').x, x, 'stunned player no longer moves');
+});
+
+test('terrain is sent with the start state but not in every tick', (t) => {
+  const { events, clock } = setup(t);
+  const start = events.find((e) => e.event === 'game:start').data;
+  assert.ok(Array.isArray(start.bushes) && Array.isArray(start.muds));
+  clock.tick(C.TICK_INTERVAL);
+  const tick = events.find((e) => e.event === 'game:state').data;
+  assert.equal(tick.bushes, undefined);
+  assert.equal(tick.muds, undefined);
+});
