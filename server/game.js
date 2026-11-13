@@ -155,7 +155,7 @@ class Game {
       if (now < p.dashUntil) {
         p.x += Math.cos(p.dashAngle) * C.DASH_SPEED * dt;
         p.y += Math.sin(p.dashAngle) * C.DASH_SPEED * dt;
-        if (!p.dashHit) this.checkDashHit(id, p, now);
+        if (!p.dashHit) this.checkDashHit(id, p, now, ox, oy);
       } else if (p.moving && now >= p.stunUntil) {
         // The carried mushroom's side effect lasts exactly as long as you carry it.
         const fx = p.carrying;
@@ -186,12 +186,13 @@ class Game {
     this.broadcastState(now);
   }
 
-  checkDashHit(id, p, now) {
+  // Swept check along this tick's dash segment (ox,oy) → (p.x,p.y): one tick of
+  // dash moves farther than the hit radius, so an endpoint check could tunnel.
+  checkDashHit(id, p, now, ox, oy) {
     for (const [oid, o] of this.players) {
       if (oid === id || !this.isEnemy(p, o) || now < o.stunUntil) continue;
-      if (dist(p.x, p.y, o.x, o.y) > C.PLAYER_RADIUS * 2 + 6) continue;
-      o.stunUntil = now + C.DASH_STUN;
-      o.tackle = null;
+      if (segmentDist(ox, oy, p.x, p.y, o.x, o.y) > C.PLAYER_RADIUS * 2 + 6) continue;
+      this.stun(o, now + C.DASH_STUN);
       p.dashHit = true;
       p.dashUntil = now;            // stop on impact
       this.stats.get(id).dashHits++;
@@ -199,6 +200,13 @@ class Game {
       this.emitEvent({ kind: 'dashHit', by: id, target: oid, x: Math.round(o.x), y: Math.round(o.y) });
       return;
     }
+  }
+
+  // Stun also cancels an in-progress dash so a stunned player can't keep ramming.
+  stun(o, until) {
+    o.stunUntil = until;
+    o.tackle = null;
+    o.dashUntil = 0;
   }
 
   isEnemy(a, b) {
@@ -316,8 +324,7 @@ class Game {
       if (hits >= C.TACKLE_HITS) {
         const type = target.carrying;
         target.carrying = null;
-        target.stunUntil = now + C.SNATCH_STUN;
-        target.tackle = null;
+        this.stun(target, now + C.SNATCH_STUN);
         this.take(p, type);
         st.snatches++;
         this.stats.get(targetId).snatched++;
@@ -389,7 +396,9 @@ class Game {
 
   // --- State ---------------------------------------------------------------
 
-  getFullState(now = Date.now()) {
+  // Terrain (bushes, muds) never changes, so it's only included in the full state
+  // sent with game:start / game:spectate, not in every 20 Hz tick.
+  getFullState(now = Date.now(), includeTerrain = true) {
     const players = {};
     for (const [id, p] of this.players) {
       players[id] = {
@@ -405,12 +414,10 @@ class Game {
         bush: p.inBush,
       };
     }
-    return {
+    const state = {
       mode: this.mode,
       winCount: this.winCount,
       mapRadius: this.mapRadius,
-      bushes: this.bushes,
-      muds: this.muds,
       hotNextIn: Math.max(0, Math.ceil((this.nextHotAt - now) / 1000)),
       rush: this.endsAt > 0 && this.isRush(now),
       players,
@@ -422,10 +429,15 @@ class Game {
       })),
       timer: Math.max(0, Math.ceil((this.endsAt - now) / 1000)),
     };
+    if (includeTerrain) {
+      state.bushes = this.bushes;
+      state.muds = this.muds;
+    }
+    return state;
   }
 
   broadcastState(now) {
-    this.io.emit('game:state', this.getFullState(now));
+    this.io.emit('game:state', this.getFullState(now, false));
   }
 
   emitEvent(event) {
@@ -494,6 +506,14 @@ function computeAwards(stats) {
 
 function randomType() {
   return MUSHROOM_TYPES[Math.floor(Math.random() * MUSHROOM_TYPES.length)];
+}
+
+// Distance from point (px,py) to the segment (ax,ay)-(bx,by).
+function segmentDist(ax, ay, bx, by, px, py) {
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1) : 0;
+  return dist(ax + dx * t, ay + dy * t, px, py);
 }
 
 function dist(x1, y1, x2, y2) {
