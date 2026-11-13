@@ -33,8 +33,8 @@ Open several browser tabs to test multiplayer. Everyone presses **Ready** → co
 The compose file publishes the game on port **25566** (container listens on 3000).
 
 ```bash
-git clone https://github.com/ikaganacar1/jam-multiplayer-template.git
-cd jam-multiplayer-template
+git clone https://github.com/ikaganacar1/odtu-jam.git
+cd odtu-jam
 docker compose up -d --build
 ```
 
