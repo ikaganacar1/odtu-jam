@@ -24,9 +24,27 @@ npm install
 npm run dev        # http://localhost:3000 (restarts on server changes)
 ```
 
-Docker: `docker compose up -d --build`
-
 Open several browser tabs to test multiplayer. Everyone presses **Ready** → countdown → round starts.
+
+## Deploy (Docker, remote server)
+
+The compose file publishes the game on port **25566** (container listens on 3000).
+
+```bash
+git clone https://github.com/ikaganacar1/jam-multiplayer-template.git
+cd jam-multiplayer-template
+docker compose up -d --build
+```
+
+Play at `http://<server-ip>:25566`. Update after new commits:
+
+```bash
+git pull && docker compose up -d --build
+```
+
+Logs: `docker compose logs -f` · Stop: `docker compose down`
+
+To use a different public port, change the left side of `"25566:3000"` in `docker-compose.yml`.
 
 ## Layout
 

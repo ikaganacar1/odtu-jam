@@ -1,6 +1,16 @@
 services:
   game:
     build: .
+    image: mantar-kapismasi
+    container_name: mantar-kapismasi
     ports:
-      - "3000:3000"
+      # public port on the server : port inside the container
+      - "25566:3000"
+    environment:
+      - PORT=3000
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
