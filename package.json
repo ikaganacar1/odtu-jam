@@ -1,0 +1,17 @@
+{
+  "name": "jam-multiplayer-template",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser-based multiplayer game template (Express + Socket.IO, authoritative server)",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "compression": "^1.8.1",
+    "express": "^5.2.1",
+    "socket.io": "^4.8.3"
+  }
+}

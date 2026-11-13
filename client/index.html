@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Game</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #111; color: #eee; font-family: system-ui, sans-serif; overflow: hidden; touch-action: none; }
+    #lobby { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+    #lobby input, #lobby button { font-size: 18px; padding: 8px 14px; border-radius: 6px; border: none; }
+    #lobby button { cursor: pointer; background: #3b82f6; color: #fff; }
+    #players { list-style: none; min-width: 220px; }
+    #players li { padding: 4px 0; }
+    #countdown { font-size: 32px; height: 40px; }
+    #game { display: none; }
+    #hud { position: fixed; top: 8px; left: 8px; font-size: 18px; display: none; }
+  </style>
+</head>
+<body>
+  <div id="lobby">
+    <h1>Lobby</h1>
+    <input id="name" maxlength="16" placeholder="Your name">
+    <button id="readyBtn">Ready</button>
+    <ul id="players"></ul>
+    <div id="countdown"></div>
+  </div>
+  <canvas id="game"></canvas>
+  <div id="hud"></div>
+
+  <script src="socket.io/socket.io.js"></script>
+  <script src="shared/constants.js?v=1"></script>
+  <script src="network/socket.js?v=1"></script>
+  <script src="main.js?v=1"></script>
+</body>
+</html>
