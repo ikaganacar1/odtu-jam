@@ -8,10 +8,12 @@ class Lobby {
     this.players = new Map(); // socketId -> { name, ready }
     this.countdownTimer = null;
     this.countdownSeconds = 0;
+    this.gameActive = false;
     this.onGameStart = null; // set by index.js
   }
 
   addPlayer(socket, name) {
+    if (this.players.has(socket.id)) return true;
     if (this.players.size >= C.MAX_PLAYERS) {
       socket.emit('lobby:full');
       return false;
@@ -48,7 +50,13 @@ class Lobby {
     this.broadcast();
   }
 
+  setGameActive(active) {
+    this.gameActive = active;
+    this.cancelCountdown();
+  }
+
   checkAllReady() {
+    if (this.gameActive) return;
     const values = [...this.players.values()];
     const allReady = values.length >= C.MIN_PLAYERS && values.every((p) => p.ready);
     if (allReady && !this.countdownTimer) this.startCountdown();
@@ -56,6 +64,7 @@ class Lobby {
   }
 
   startCountdown() {
+    if (this.gameActive || this.countdownTimer) return;
     this.countdownSeconds = C.START_DELAY;
     this.io.emit('lobby:countdown', { seconds: this.countdownSeconds });
     this.countdownTimer = setInterval(() => {
