@@ -98,6 +98,10 @@ Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığ�
 - **Titreşim (Android):** Seni ilgilendiren olaylarda telefon kısa titrer: mantar alma, kasaya koyma, sana vurulması (2/3'te daha güçlü), mantarının kapılması, kasanın soyulması, dash ile çarpma/çarpılma, mantar yağmuru, oyun başlangıcı ve bitişi. iPhone'da Safari titreşimi desteklemediği için olmaz.
 - **Büyük anlar:** Oyun başında ekranda büyük bir "BAŞLA!". Kazanınca ağır çekim, kamera kazanan kasaya zoom yapar, konfeti patlar ve "KAZANDIN!" yazar.
 
+## Arkadaşını davet et
+
+Lobideki **Arkadaşını davet et** butonu oyunun adresini QR kod ve link olarak gösterir. Telefonla QR okutan direkt oyuna girer. **Kopyala** adresi panoya alır, telefonda **Paylaş** ile WhatsApp vb. üzerinden gönderilebilir. Adres sayfanın açıldığı adresten otomatik alınır (ör. `http://213.14.151.79:25566/`).
+
 ## Admin
 
 Adı **ika**, **ika1** veya **ika2** olan oyuncu (büyük/küçük harf fark etmez), lobide çıkan kutuya **admin şifresini** girince admin olur. Varsayılan şifre `mandalina`; sunucuda `ADMIN_PASSWORD` ortam değişkeniyle değiştirilebilir (Docker'da `ADMIN_PASSWORD=... docker compose up -d --build`).
