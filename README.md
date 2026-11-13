@@ -4,17 +4,17 @@
 
 📄 **Oyunun Türkçe özeti: [OYUN.md](OYUN.md)** — kurallar, mantarlar, kontroller, ayarlar.
 
-- Big round map; you only see the area around you. Everyone spawns on their own crate.
+- Big round map with a follow camera. Everyone spawns on their own crate.
 - Mushrooms pop up at random places and times (scarce on purpose — stealing pays off).
 - You carry **one** mushroom on your back. Bring it to your crate — or deliberately drop it into someone else's.
 - Steal from other players' crates, or hit a carrier **3 times** to snatch their mushroom.
 - First to have **5** mushrooms in their crate wins (after 3 min: most mushrooms wins).
-- Every mushroom has a side effect that hits **whoever picks it up** (ground, crate or snatch):
+- Every mushroom has a side effect that lasts **while you carry it** and stops when it leaves your back:
   Hızlı (speed), Ağır (slow), Ters (reversed controls), Kör (blind), Hayalet (invisible to others), Sarhoş (wobbly walk).
 - One action button: pick up / drop / deposit / give / hit / steal, depending on where you stand.
 - Screen shake, hit flashes and particles for impact.
 
-All tunables (map size, crate positions, spawn rates, effect durations…) are in `shared/constants.js`.
+All tunables (map size, crate positions, spawn rates, effect strengths…) are in `shared/constants.js`.
 Effects are applied in `server/game.js` (`tick`) and drawn in `client/main.js`.
 
 ---

@@ -5,7 +5,6 @@ const CONSTANTS = {
   MAP_RADIUS_BASE: 650,
   MAP_RADIUS_PER_PLAYER: 95,   // radius = BASE + PER_PLAYER * players
   CRATE_RING: 0.72,            // crates sit on a ring at this fraction of the radius
-  VISION_RADIUS: 380,          // players only see this far around themselves
   CAMERA_VIEW_HEIGHT: 800,     // world units shown vertically on screen
 
   TICK_RATE: 20,               // server simulation ticks per second
@@ -43,15 +42,15 @@ const CONSTANTS = {
   MAX_GROUND_PER_PLAYER: 0.6,  // ground cap = ceil(players * this) + 1
   SPAWN_CRATE_CLEARANCE: 230,  // don't spawn mushrooms this close to a crate
 
-  // Each mushroom type applies its effect to whoever picks it up (from the
-  // ground, a crate, or snatched from another player) for `duration` ms.
+  // Each mushroom's side effect applies to whoever is carrying it (picked up
+  // from the ground, a crate, or snatched) and stops as soon as it leaves their back.
   MUSHROOMS: {
-    speed:   { name: 'Hızlı',   color: '#ef4444', duration: 5000, desc: 'Çok hızlı koşarsın' },
-    slow:    { name: 'Ağır',    color: '#6366f1', duration: 5000, desc: 'Yavaşlarsın' },
-    reverse: { name: 'Ters',    color: '#a855f7', duration: 5000, desc: 'Kontroller ters döner' },
-    blind:   { name: 'Kör',     color: '#78716c', duration: 5000, desc: 'Görüşün daralır' },
-    ghost:   { name: 'Hayalet', color: '#e2e8f0', duration: 6000, desc: 'Diğerleri seni göremez' },
-    dizzy:   { name: 'Sarhoş',  color: '#ec4899', duration: 5000, desc: 'Yalpalayarak yürürsün' },
+    speed:   { name: 'Hızlı',   color: '#ef4444', desc: 'Çok hızlı koşarsın' },
+    slow:    { name: 'Ağır',    color: '#6366f1', desc: 'Yavaşlarsın' },
+    reverse: { name: 'Ters',    color: '#a855f7', desc: 'Kontroller ters döner' },
+    blind:   { name: 'Kör',     color: '#78716c', desc: 'Görüşün daralır' },
+    ghost:   { name: 'Hayalet', color: '#e2e8f0', desc: 'Diğerleri seni göremez' },
+    dizzy:   { name: 'Sarhoş',  color: '#ec4899', desc: 'Yalpalayarak yürürsün' },
   },
   SPEED_MULT: 1.7,
   SLOW_MULT: 0.5,
