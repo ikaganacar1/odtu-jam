@@ -40,7 +40,7 @@ test('shared movement preserves speed, mud, reverse, stun, dash and map boundari
   Movement.step(stunned, right, 0.1, epoch, world);
   close(stunned.x, 0);
   const dash = player({ dashUntil: epoch + 100, dashAngle: Math.PI / 2 });
-  Movement.step(dash, right, 0.05, epoch, world);
+  Movement.dash(dash, epoch - 50, epoch, world);
   close(dash.y, C.DASH_SPEED * 0.05);
   const edge = player({ x: 75 });
   Movement.step(edge, right, 1, epoch, { mapRadius: 100, muds: [] });
@@ -147,14 +147,15 @@ test('server acknowledges movement only after applying it', () => {
 });
 
 for (const rtt of [0, 100, 200]) {
-  for (const effect of [null, 'dizzy']) {
-  test(`prediction reconciles through ${rtt} ms RTT (${effect || 'normal'}) with delayed input and snapshots`, () => {
+  for (const effect of [null, 'dizzy', 'dash']) {
+  test(`prediction reconciles through ${rtt} ms RTT (${effect || 'normal'}) with delayed input and snapshots`, (t) => {
     const g = game();
-    g.players.get('me').carrying = effect;
+    g.players.get('me').carrying = effect === 'dash' ? null : effect;
     const client = new MotionClient();
     client.receive({ ...g.getFullState(epoch) }, 'me', 0, true);
     const events = [];
     let now = 0, nextFrame = 0, firstMove = null;
+    t.mock.method(Date, 'now', () => epoch + now);
     let lastInputDelivery = 0, lastStateDelivery = 0;
     g.io.emit = (name, state) => {
       if (name !== 'game:state') return;
@@ -166,6 +167,7 @@ for (const rtt of [0, 100, 200]) {
       while (events.length && events[0].at <= now) {
         const e = events.shift();
         if (e.type === 'input') g.handleInput('me', e.data);
+        else if (e.type === 'dash') g.handleDash('me');
         else client.receive(e.data, 'me', now);
       }
       if (now > 0 && now % 50 === 0) g.tick(0.05, epoch + now);
@@ -179,6 +181,7 @@ for (const rtt of [0, 100, 200]) {
         if (commands.length) {
           lastInputDelivery = Math.max(lastInputDelivery, now + rtt / 2);
           events.push({ at: lastInputDelivery, type: 'input', data: packet(g, commands, now >= 100 && now < 1000 ? right : stop) });
+          if (effect === 'dash' && now === 300) events.push({ at: lastInputDelivery, type: 'dash' });
         }
       }
     }
@@ -259,4 +262,158 @@ test('rejoining resets old movement commands and accepts a fresh sequence', () =
   g.tick(0.05, epoch + 100);
   assert.equal(p.inputSeq, 1);
   assert(p.x > x);
+});
+
+
+for (const tickMs of [16, 33, 50, 100]) {
+  test('dash travels exactly 234 units at every tick phase (' + tickMs + ' ms)', (t) => {
+    let now = epoch;
+    t.mock.method(Date, 'now', () => now);
+    for (const phase of [0, Math.floor(tickMs / 2), tickMs - 1]) {
+      for (const predicting of [false, true]) {
+        const g = game(), p = g.players.get('me');
+        p.facing = 0;
+        now = epoch + phase;
+        if (predicting) g.handleInput('me', packet(g, [], stop));
+        g.handleDash('me');
+        let seq = 0;
+        for (let ms = tickMs; ms <= 500; ms += tickMs) {
+          now = epoch + ms;
+          if (predicting) g.handleInput('me', packet(g,
+            Array.from({ length: Math.ceil(tickMs / Movement.STEP_MS) }, () => ({ seq: ++seq, ...stop })), stop));
+          g.tick(tickMs / 1000, now);
+        }
+        close(p.x, C.DASH_SPEED * C.DASH_TIME / 1000);
+        close(p.y, 0);
+      }
+    }
+  });
+}
+
+test('dash catches a collision in its last partial tick', (t) => {
+  t.mock.method(Date, 'now', () => epoch);
+  const g = game(), p = g.players.get('me');
+  p.dashStartedAt = epoch; p.dashUntil = epoch + 25; p.dashAngle = 0;
+  Object.assign(g.players.get('other'), { x: 74, y: 0 });
+  g.handleInput('me', packet(g, [1, 2, 3].map(seq => ({ seq, ...stop })), stop));
+  g.tick(0.05, epoch + 50);
+  assert.equal(g.stats.get('me').dashHits, 1);
+});
+
+test('dash hits the first contact rather than player insertion order', (t) => {
+  t.mock.method(Date, 'now', () => epoch);
+  const g = new Game({ emit() {} }, ['me', 'far', 'near'].map(id => [id, { name: id }]), () => {});
+  g.muds = []; g.bushes = []; g.endsAt = epoch + 10000; g.nextSpawnAt = g.nextHotAt = Infinity;
+  Object.assign(g.players.get('me'), { x: 0, y: 0, facing: 0 });
+  Object.assign(g.players.get('far'), { x: 110, y: 0 });
+  Object.assign(g.players.get('near'), { x: 60, y: 0 });
+  g.handleDash('me'); g.tick(.05, epoch + 50);
+  assert(g.players.get('near').stunUntil > epoch);
+  assert.equal(g.players.get('far').stunUntil, 0);
+  close(g.players.get('me').x, 6);
+});
+
+test('a standing dash retains the direction of the previous dash', (t) => {
+  let now = epoch; t.mock.method(Date, 'now', () => now);
+  const g = game(), p = g.players.get('me');
+  g.handleInput('me', packet(g, [], right)); g.handleDash('me');
+  g.handleInput('me', packet(g, [], stop));
+  now += 3000; g.handleDash('me');
+  close(p.dashAngle, 0);
+});
+
+test('pickup and deposit wait for the movement sequence they follow', (t) => {
+  t.mock.method(Date, 'now', () => epoch);
+  for (const depositing of [false, true]) {
+    const g = game(), p = g.players.get('me');
+    p.vx = C.PLAYER_SPEED;
+    if (depositing) { p.carrying = 'blind'; g.crates[0].x = 80; g.crates[0].y = 0; }
+    else g.addGroundMushroom('speed', 75, 0);
+    g.handleInput('me', packet(g, [1, 2, 3].map(seq => ({ seq, ...right }))));
+    g.handleAction('me', 3);
+    assert.equal(p.pendingAction.seq, 3);
+    g.tick(.05, epoch + 50);
+    assert.equal(p.pendingAction, null);
+    if (depositing) { assert.equal(g.crates[0].mushrooms.length, 1); assert.equal(g.mushrooms.size, 0); }
+    else { assert.equal(p.carrying, 'speed'); assert.equal(g.mushrooms.size, 0); }
+  }
+});
+
+test('pending actions are bounded, reject unknown sequences and expire', (t) => {
+  t.mock.method(Date, 'now', () => epoch);
+  const g = game(), p = g.players.get('me');
+  g.handleAction('me', 100); assert.equal(p.pendingAction, null);
+  g.handleInput('me', packet(g, [1, 2, 3, 4].map(seq => ({ seq, ...stop })), stop));
+  g.handleAction('me', 4);
+  for (let n = 0; n < 100; n++) g.handleAction('me', 4);
+  assert.deepEqual(p.pendingAction, { seq: 4, at: epoch });
+  g.tick(.05, epoch + 501);
+  assert.equal(p.pendingAction, null);
+  assert.equal(p.lastActionAt, 0);
+});
+
+test('expired rounds, rotten items and expired rejoin tokens are rejected before cleanup', (t) => {
+  let now = epoch; t.mock.method(Date, 'now', () => now);
+  const g = game(), p = g.players.get('me');
+  g.addGroundMushroom('speed', 0, 0);
+  [...g.mushrooms.values()][0].born = epoch - g.cfg.rotTime * 1000;
+  g.handleAction('me'); assert.equal(p.carrying, null);
+  p.token = 'expiry-test-token'; g.handleDisconnect('me');
+  now = p.awayUntil; assert.equal(g.rejoin(p.token, 'new-id'), false);
+  const h = game(), q = h.players.get('me');
+  h.endsAt = now; q.carrying = 'blind';
+  Object.assign(q, { x: h.crates[0].x, y: h.crates[0].y });
+  h.crates[0].mushrooms = Array(h.winCount - 1).fill('slow');
+  let result; h.io.emit = (name, data) => { if (name === 'game:end') result = data; };
+  h.handleAction('me'); assert.equal(result.reason, 'timeout');
+  assert.equal(h.crates[0].mushrooms.length, h.winCount - 1);
+});
+
+test('picking up a mushroom cancels an active dash', (t) => {
+  t.mock.method(Date, 'now', () => epoch);
+  const g = game(), p = g.players.get('me');
+  g.addGroundMushroom('speed', 0, 0);
+  g.handleDash('me'); g.handleAction('me');
+  assert.equal(p.carrying, 'speed'); assert.equal(p.dashUntil, 0);
+});
+
+test('remote dash and carried-item state use the interpolated timeline', () => {
+  const c = new MotionClient();
+  c.receive(snapshot(0, player({ x: 0, carrying: null, dashing: false })), 'spectator', 0, true);
+  c.receive(snapshot(50, player({ x: 65, carrying: 'speed', dashing: true })), 'spectator', 50);
+  close(c.positions(50, 'spectator', stop).me.x, 0);
+  assert.equal(c.renderPlayers.me.carrying, null); assert.equal(c.renderPlayers.me.dashing, false);
+  c.positions(150, 'spectator', stop);
+  assert.equal(c.renderPlayers.me.carrying, 'speed'); assert.equal(c.renderPlayers.me.dashing, true);
+});
+
+test('dash snapshots do not replay old walking commands as extra dash distance', () => {
+  const c = new MotionClient();
+  c.receive(snapshot(), 'me', 0, true); c.advance(100, right);
+  c.receive(snapshot(50, player({ x: 65, dashStartedAt: epoch, dashUntil: epoch + 180 })), 'me', 100);
+  close(c.local.x, 65);
+  close(c.positions(150, 'me', stop).me.x, 130);
+});
+
+for (const hz of [30, 60, 120]) {
+  test('client dash is exactly 234 units at ' + hz + ' FPS', () => {
+    const c = new MotionClient();
+    c.receive(snapshot(0, player({ dashStartedAt: epoch, dashUntil: epoch + C.DASH_TIME })), 'me', 0, true);
+    for (let f = 1; f <= hz / 2; f++) c.positions(f * 1000 / hz, 'me', stop);
+    close(c.local.x, 234);
+  });
+}
+
+
+test('an action executes at its sequence before later movement in the same tick', (t) => {
+  t.mock.method(Date, 'now', () => epoch);
+  const g = game(), p = g.players.get('me');
+  p.vx = C.PLAYER_SPEED; p.carrying = 'blind';
+  g.crates[0].x = -65; g.crates[0].y = 0;
+  g.handleInput('me', packet(g, [1, 2, 3].map(seq => ({ seq, ...right }))));
+  g.handleAction('me', 1);
+  g.tick(.05, epoch + 50);
+  assert.equal(g.crates[0].mushrooms.length, 1);
+  assert.equal(g.mushrooms.size, 0);
+  assert.equal(p.inputSeq, 3);
 });

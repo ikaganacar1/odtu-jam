@@ -8,7 +8,7 @@ var MotionClient = (function () {
   function copyPlayer(p) {
     return { x: p.x, y: p.y, angle: p.angle, moving: p.moving, facing: p.facing,
       vx: p.vx || 0, vy: p.vy || 0, carrying: p.carrying, stunUntil: p.stunUntil || 0, dashUntil: p.dashUntil || 0,
-      dashAngle: p.dashAngle || 0 };
+      dashStartedAt: p.dashStartedAt || 0, dashAngle: p.dashAngle || 0 };
   }
 
   class MotionClient {
@@ -20,6 +20,7 @@ var MotionClient = (function () {
       this.pending = [];
       this.unsent = [];
       this.snapshots = [];
+      this.renderPlayers = {};
       this.seq = 0;
       this.local = null;
       this.accumulator = 0;
@@ -49,9 +50,13 @@ var MotionClient = (function () {
         this.local = copyPlayer(me);
         this.simTime = s.serverTime;
         // Replay movement only. Actions and their side effects stay on the server.
-        for (var c of this.pending) {
-          this.simTime += M.STEP_MS;
-          M.step(this.local, c, M.STEP_MS / 1000, this.simTime, this.world);
+        // Dash uses server time, not the age/count of unacknowledged walking input.
+        if (s.serverTime >= this.local.dashUntil) {
+          for (var c of this.pending) {
+            if (c.dash) continue;
+            this.simTime += M.STEP_MS;
+            M.step(this.local, c, M.STEP_MS / 1000, this.simTime, this.world);
+          }
         }
       } else {
         this.local = null;
@@ -72,22 +77,25 @@ var MotionClient = (function () {
       }
       this.accumulator += elapsed;
       while (this.accumulator + 1e-6 >= M.STEP_MS && this.pending.length < MAX_PENDING) {
-        var command = { seq: ++this.seq, angle: input.angle, moving: input.moving };
+        var command = { seq: ++this.seq, angle: input.angle, moving: input.moving,
+          dash: this.simTime < this.local.dashUntil };
         this.pending.push(command);
         this.unsent.push(command);
+        var dashDt = M.dash(this.local, this.simTime, this.simTime + M.STEP_MS, this.world);
         this.simTime += M.STEP_MS;
-        M.step(this.local, command, M.STEP_MS / 1000, this.simTime, this.world);
+        M.step(this.local, command, Math.max(0, M.STEP_MS / 1000 - dashDt), this.simTime, this.world);
         this.accumulator -= M.STEP_MS;
       }
       // Render the remainder without recording/applying it twice to simulation state.
       var visual = copyPlayer(this.local);
-      M.step(visual, input, Math.max(0, this.accumulator) / 1000,
+      var visualDash = M.dash(visual, this.simTime, this.simTime + this.accumulator, this.world);
+      M.step(visual, input, Math.max(0, this.accumulator / 1000 - visualDash),
         this.simTime + this.accumulator, this.world);
       return visual;
     }
 
     takeCommands() {
-      var out = this.unsent;
+      var out = this.unsent.map(function (c) { return { seq: c.seq, angle: c.angle, moving: c.moving }; });
       this.unsent = [];
       return out;
     }
@@ -111,6 +119,7 @@ var MotionClient = (function () {
       for (var key of Object.keys(latest.players)) {
         var p = a.players[key] || b.players[key] || latest.players[key];
         var q = b.players[key] || p;
+        this.renderPlayers[key] = key === id ? latest.players[key] : (alpha >= 1 ? q : p);
         out[key] = { x: p.x + (q.x - p.x) * alpha, y: p.y + (q.y - p.y) * alpha };
       }
       var local = this.advance(now, input);

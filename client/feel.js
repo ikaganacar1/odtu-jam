@@ -42,7 +42,7 @@ function resetFeel() {
 
 function updateFeel(t, dt) {
   for (var id in state.players) {
-    var p = state.players[id], r = renderPos[id];
+    var p = playerView(id), r = renderPos[id];
     if (!r) continue;
     var lp = lastPos[id] || { x: r.x, y: r.y };
     var v = vel[id] || (vel[id] = { x: 0, y: 0 });
@@ -53,22 +53,23 @@ function updateFeel(t, dt) {
     }
     lastPos[id] = { x: r.x, y: r.y };
     var speed = Math.hypot(v.x, v.y);
-    if (p.away || p.dashing) continue;
+    var trail = afterimgs[id] || (afterimgs[id] = []);
+    for (var i = trail.length - 1; i >= 0; i--) { trail[i].life -= dt; if (trail[i].life <= 0) trail.splice(i, 1); }
+    if (p.away || p.dashing || !playerFxVisible(id)) continue;
 
     // dust: regular puffs while running, a burst on a sharp turn
     if (speed > 120) {
       var dir = Math.atan2(v.y, v.x);
       if (lastDir[id] !== undefined && speed > 150) {
         var turn = Math.abs(Math.atan2(Math.sin(dir - lastDir[id]), Math.cos(dir - lastDir[id])));
-        if (turn > 1.2) dustPuff(r.x, r.y, v, 6);
+        if (turn > 1.2) dustPuff(r.x, r.y, v, 6, id);
       }
       lastDir[id] = dir;
       dustClock[id] = (dustClock[id] || 0) + dt;
-      if (dustClock[id] >= 0.11) { dustClock[id] = 0; dustPuff(r.x, r.y, v, 1 + (Math.random() < 0.5 ? 1 : 0)); }
+      if (dustClock[id] >= 0.11) { dustClock[id] = 0; dustPuff(r.x, r.y, v, 1 + (Math.random() < 0.5 ? 1 : 0), id); }
     }
 
     // speed mushroom: afterimages
-    var trail = afterimgs[id] || (afterimgs[id] = []);
     if (p.carrying === 'speed' && speed > 60) {
       afterClock[id] = (afterClock[id] || 0) + dt;
       if (afterClock[id] >= 0.045) {
@@ -77,7 +78,6 @@ function updateFeel(t, dt) {
         if (trail.length > 6) trail.shift();
       }
     }
-    for (var i = trail.length - 1; i >= 0; i--) { trail[i].life -= dt; if (trail[i].life <= 0) trail.splice(i, 1); }
 
     // slow mushroom: heavy footprints (and a thud for me)
     if (p.carrying === 'slow' && speed > 30) {
@@ -86,7 +86,7 @@ function updateFeel(t, dt) {
         stepClock[id] = 0;
         var side = (decals.length % 2 ? 1 : -1) * 8;
         var ang = Math.atan2(v.y, v.x);
-        decals.push({ x: r.x - Math.sin(ang) * side, y: r.y + C.PLAYER_RADIUS * 0.7 + Math.cos(ang) * side, ang: ang, life: 1.6, max: 1.6 });
+        decals.push({ owner: id, x: r.x - Math.sin(ang) * side, y: r.y + C.PLAYER_RADIUS * 0.7 + Math.cos(ang) * side, ang: ang, life: 1.6, max: 1.6 });
         if (id === network.id) addShake(1.6);
       }
     }
@@ -98,11 +98,11 @@ function updateFeel(t, dt) {
   if (slowmo < 1 && !winFocus) slowmo = Math.min(1, slowmo + dt);
 }
 
-function dustPuff(x, y, v, n) {
+function dustPuff(x, y, v, n, owner) {
   for (var i = 0; i < n; i++) {
     var life = 0.35 + Math.random() * 0.25;
     particles.push({
-      x: x + (Math.random() - 0.5) * 14, y: y + C.PLAYER_RADIUS * 0.8,
+      owner: owner, x: x + (Math.random() - 0.5) * 14, y: y + C.PLAYER_RADIUS * 0.8,
       vx: -v.x * 0.15 + (Math.random() - 0.5) * 60, vy: -v.y * 0.15 - 20 - Math.random() * 30,
       life: life, max: life, color: 'rgba(222, 214, 180, 0.55)', size: 4 + Math.random() * 4,
     });
@@ -150,7 +150,7 @@ function winCamera(dt) {
 
 // from/to: a player id (their back) or a point {x, y}
 function flyMushroom(type, from, to, onArrive) {
-  var f = { type: type, from: from, to: to, t0: performance.now(), onArrive: onArrive };
+  var f = { type: type, from: from, to: to, t0: performance.now(), stateAtStart: state, onArrive: onArrive };
   if (typeof to === 'string') flyingTo[to] = (flyingTo[to] || 0) + 1;
   flyers.push(f);
 }
@@ -168,12 +168,16 @@ function drawFlyers(t) {
     var f = flyers[i];
     var u = Math.min(1, (t - f.t0) / FLY_TIME);
     var a = flyPoint(f.from), b = flyPoint(f.to);
-    if (u >= 1 || !a || !b) {
+    var cancelled = typeof f.to === 'string' && state !== f.stateAtStart &&
+      (!state.players[f.to] || state.players[f.to].carrying !== f.type);
+    if (u >= 1 || !a || !b || cancelled) {
       flyers.splice(i, 1);
       if (typeof f.to === 'string') flyingTo[f.to] = Math.max(0, (flyingTo[f.to] || 1) - 1);
-      if (f.onArrive && b) f.onArrive(b);
+      if (!cancelled && f.onArrive && b) f.onArrive(b);
       continue;
     }
+    if ((typeof f.from === 'string' && !playerFxVisible(f.from)) ||
+        (typeof f.to === 'string' && !playerFxVisible(f.to))) continue;
     if (!f.fromFixed) f.fromFixed = { x: a.x, y: a.y };   // launch point stays put
     a = f.fromFixed;
     var e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
@@ -259,7 +263,7 @@ function feelEvent(e) {
 function drawDecals() {
   for (var i = 0; i < decals.length; i++) {
     var d = decals[i];
-    if (!inView(d.x, d.y, 20)) continue;
+    if (!inView(d.x, d.y, 20) || (d.owner && !playerFxVisible(d.owner))) continue;
     ctx.globalAlpha = 0.35 * (d.life / d.max);
     ctx.fillStyle = '#1c1917';
     ctx.beginPath(); ctx.ellipse(d.x, d.y, 9, 6, d.ang, 0, Math.PI * 2); ctx.fill();
@@ -269,9 +273,9 @@ function drawDecals() {
 
 function drawAfterimages() {
   for (var id in afterimgs) {
-    var p = state.players[id];
+    var p = playerView(id);
     if (!p || !afterimgs[id].length) continue;
-    if (p.effects.ghost && id !== network.id) continue;
+    if (!playerFxVisible(id)) continue;
     var color = playerColor(p);
     for (var i = 0; i < afterimgs[id].length; i++) {
       var a = afterimgs[id][i];

@@ -141,3 +141,53 @@ test('rejoining after a round end restores movement and cancels old result timer
   c.key('keydown', 'd');
   assert.equal(c.sent[0].event, 'input');
 });
+
+
+test('actions carry the sequence of the movement flushed just before them', () => {
+  const c = client();
+  c.key('keydown', 'd'); c.frame(34); c.sent.length = 0;
+  c.key('keydown', ' ');
+  assert.deepEqual(c.sent.map(e => e.event), ['input', 'action']);
+  assert.equal(c.sent[1].data.inputSeq, c.context.motion.seq);
+  assert(c.sent[1].data.inputSeq > 0);
+});
+
+for (const hiddenBy of ['bush', 'ghost']) {
+  test(hiddenBy + ' hides other-player trails, dust and flying mushrooms', () => {
+    const c = client(), ctx = c.context;
+    const s = structuredClone(c.snapshot);
+    Object.assign(s.players.other, { x: 500, y: 0, side: 1, bush: hiddenBy === 'bush',
+      carrying: hiddenBy === 'ghost' ? 'ghost' : 'speed',
+      effects: hiddenBy === 'ghost' ? { ghost: true } : { speed: true } });
+    s.players.me.side = 0;
+    c.fire('game:start', s);
+    ctx.renderPos = { me: { x: 0, y: 0 }, other: { x: 500, y: 0 } };
+    assert.equal(ctx.playerFxVisible('other'), false);
+    ctx.particles = []; ctx.vel = { other: { x: 260, y: 0 } };
+    ctx.lastPos = { me: { x: 0, y: 0 }, other: { x: 474, y: 0 } };
+    ctx.afterimgs = { other: [{ x: 500, y: 0, life: .25 }] };
+    ctx.updateFeel(100, .12);
+    assert.equal(ctx.particles.length, 0);
+    let draws = 0; ctx.ctx.arc = () => draws++;
+    ctx.drawAfterimages(); assert.equal(draws, 0);
+    ctx.flyMushroom(s.players.other.carrying, { x: 500, y: 0 }, 'other');
+    ctx.drawMushroom = () => draws++;
+    ctx.drawFlyers(100); assert.equal(draws, 0);
+    s.players.other.bush = false; s.players.other.effects = {};
+    assert.equal(ctx.playerFxVisible('other'), true);
+  });
+}
+
+test('dropping an item cancels its unfinished pickup animation', () => {
+  const c = client(), ctx = c.context;
+  c.fire('game:event', { kind: 'pickup', by: 'me', type: 'speed', x: 0, y: 0 });
+  assert.equal(ctx.flyers.length, 1);
+  const carrying = structuredClone(c.snapshot);
+  carrying.serverTime += 50; carrying.players.me.carrying = 'speed'; carrying.players.me.effects = { speed: true };
+  c.fire('game:state', carrying); ctx.drawFlyers(100);
+  assert.equal(ctx.flyers.length, 1);
+  const dropped = structuredClone(carrying);
+  dropped.serverTime += 201; dropped.players.me.carrying = null; dropped.players.me.effects = {};
+  c.fire('game:state', dropped); ctx.drawFlyers(201);
+  assert.equal(ctx.flyers.length, 0); assert.equal(ctx.flyingTo.me, 0);
+});
