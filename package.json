@@ -1,5 +1,5 @@
 {
-  "name": "jam-multiplayer-template",
+  "name": "odtu-jam",
   "version": "1.0.0",
   "private": true,
   "description": "Browser-based multiplayer game template (Express + Socket.IO, authoritative server)",

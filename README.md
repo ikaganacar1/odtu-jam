@@ -1,16 +1,18 @@
 # Mantar Kapışması 🍄
 
-2–4 player browser game, played on phones in landscape (keyboard works too).
+2–10 player browser game, played on phones in landscape (keyboard works too).
 
 📄 **Oyunun Türkçe özeti: [OYUN.md](OYUN.md)** — kurallar, mantarlar, kontroller, ayarlar.
 
-- Everyone spawns on their own crate. Mushrooms pop up at random places and times.
-- You carry **one** mushroom on your back. Bring it to your crate.
-- You can steal mushrooms from other players' crates.
-- First to have **5** mushrooms in their crate wins (after 5 min: most mushrooms wins).
-- Every mushroom has a side effect that hits **whoever picks it up** — including someone who steals it later:
+- Big round map; you only see the area around you. Everyone spawns on their own crate.
+- Mushrooms pop up at random places and times (scarce on purpose — stealing pays off).
+- You carry **one** mushroom on your back. Bring it to your crate — or deliberately drop it into someone else's.
+- Steal from other players' crates, or hit a carrier **3 times** to snatch their mushroom.
+- First to have **5** mushrooms in their crate wins (after 3 min: most mushrooms wins).
+- Every mushroom has a side effect that hits **whoever picks it up** (ground, crate or snatch):
   Hızlı (speed), Ağır (slow), Ters (reversed controls), Kör (blind), Hayalet (invisible to others), Sarhoş (wobbly walk).
-- One action button: pick up / drop / deposit / steal, depending on where you stand.
+- One action button: pick up / drop / deposit / give / hit / steal, depending on where you stand.
+- Screen shake, hit flashes and particles for impact.
 
 All tunables (map size, crate positions, spawn rates, effect durations…) are in `shared/constants.js`.
 Effects are applied in `server/game.js` (`tick`) and drawn in `client/main.js`.
@@ -33,8 +35,8 @@ Open several browser tabs to test multiplayer. Everyone presses **Ready** → co
 The compose file publishes the game on port **25566** (container listens on 3000).
 
 ```bash
-git clone https://github.com/ikaganacar1/jam-multiplayer-template.git
-cd jam-multiplayer-template
+git clone https://github.com/ikaganacar1/odtu-jam.git
+cd odtu-jam
 docker compose up -d --build
 ```
 
@@ -63,7 +65,7 @@ To use a different public port, change the left side of `"25566:3000"` in `docke
 
 Client → server: `join {name}`, `name:update {name}`, `ready {ready}`, `input {angle, moving}`, `action`
 
-Server → client: `lobby:update {players}`, `lobby:countdown {seconds}`, `lobby:full`, `game:start state`, `game:spectate state`, `game:state state`, `game:event {kind: steal|deposit|left, ...}`, `game:end {reason, winnerId, winnerName, scores}`
+Server → client: `lobby:update {players}`, `lobby:countdown {seconds}`, `lobby:full`, `game:start state`, `game:spectate state`, `game:state state`, `game:event {kind: hit|snatch|steal|deposit|left, ...}`, `game:end {reason, winnerId, winnerName, scores}`
 
 ## Config
 
