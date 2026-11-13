@@ -343,6 +343,64 @@ $('settingsBox').addEventListener('click', function (e) {
   if (e.target.hasAttribute && e.target.hasAttribute('data-reset')) network.emit('admin:setting', { key: '__reset__' });
 });
 
+// ---- invite: QR code + link of the address this page was opened from
+function inviteUrl() {
+  return location.origin + location.pathname.replace(/index\.html$/, '');
+}
+function openInvite() {
+  var url = inviteUrl();
+  $('inviteUrl').textContent = url;
+  try {
+    var qr = qrcode(0, 'M');          // 0 = smallest size that fits
+    qr.addData(url);
+    qr.make();
+    $('inviteQr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  } catch (e) {
+    $('inviteQr').innerHTML = '';
+  }
+  var local = /^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(location.hostname);
+  $('inviteWarn').textContent = local ? 'Bu adres sadece bu bilgisayarda çalışır. Arkadaşların sunucunun adresini kullanmalı.' : '';
+  $('inviteShare').classList.toggle('hidden', !navigator.share);
+  $('inviteCopy').textContent = 'Kopyala';
+  $('invite').classList.remove('hidden');
+}
+$('inviteBtn').addEventListener('click', openInvite);
+$('inviteClose').addEventListener('click', function () { $('invite').classList.add('hidden'); });
+$('invite').addEventListener('click', function (e) { if (e.target === this) this.classList.add('hidden'); });
+$('inviteCopy').addEventListener('click', function () {
+  var url = inviteUrl(), btn = this;
+  var done = function () { btn.textContent = 'Kopyalandı'; };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(url).then(done, fallback);
+  } else {
+    fallback();
+  }
+  // plain http (e.g. http://IP:port) has no clipboard API: select + execCommand instead
+  function fallback() {
+    var ta = document.createElement('textarea');
+    ta.value = url;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    if (ok) return done();
+    // couldn't copy: select the address so it can be copied by hand
+    var range = document.createRange();
+    range.selectNodeContents($('inviteUrl'));
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    btn.textContent = 'Adresi elle kopyala';
+  }
+});
+$('inviteShare').addEventListener('click', function () {
+  if (!navigator.share) return;
+  navigator.share({ title: 'Mantar Kapışması', text: 'Mantar Kapışması oynayalım!', url: inviteUrl() }).catch(function () {});
+});
+
 network.on('lobby:countdown', function (d) {
   var el = $('countdown');
   if (d.seconds > 0) {
