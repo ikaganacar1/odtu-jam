@@ -77,6 +77,8 @@ class Game {
     this.winCount = this.mode === 'teams'
       ? C.teamWinCount(Math.max(...this.crates.map((c) => c.members.length)))
       : C.WIN_COUNT;
+    // team mode: at most (teams × win − 1) mushrooms ever exist at once — 13 when 7 wins
+    this.mushroomCap = this.mode === 'teams' ? C.teamMushroomCap(this.winCount) : null;
 
     this.bushes = [];
     this.muds = [];
@@ -247,7 +249,22 @@ class Game {
     this.nextSpawnAt = now + base * jitter * 1000 / rush;
   }
 
+  // Every mushroom that exists right now: on the ground, on a back, in a crate.
+  totalMushrooms() {
+    let n = this.mushrooms.size;
+    for (const p of this.players.values()) if (p.carrying) n++;
+    for (const c of this.crates) n += c.mushrooms.length;
+    return n;
+  }
+
+  // Team mode caps how many mushrooms can ever exist at once (no new ones once
+  // reached), so a team has to take the majority from the other side.
+  capReached() {
+    return this.mushroomCap !== null && this.totalMushrooms() >= this.mushroomCap;
+  }
+
   spawnMushroom(force) {
+    if (this.capReached()) return;
     const ground = [...this.mushrooms.values()].filter((m) => !m.hot).length;
     const cap = Math.ceil(this.playerCount * C.MAX_GROUND_PER_PLAYER) + 1;
     if (!force && ground >= cap) return;
@@ -267,6 +284,7 @@ class Game {
   }
 
   spawnHotMushroom() {
+    if (this.capReached()) return;
     const inside = [...this.mushrooms.values()].filter((m) => Math.hypot(m.x, m.y) < C.HOT_RADIUS).length;
     if (inside >= C.HOT_MAX) return;
     const r = Math.sqrt(Math.random()) * (C.HOT_RADIUS - 40);
@@ -443,6 +461,8 @@ class Game {
     const state = {
       mode: this.mode,
       winCount: this.winCount,
+      mushroomCap: this.mushroomCap,
+      mushroomTotal: this.totalMushrooms(),
       mapRadius: this.mapRadius,
       hotNextIn: Math.max(0, Math.ceil((this.nextHotAt - now) / 1000)),
       rush: this.endsAt > 0 && this.isRush(now),

@@ -12,7 +12,7 @@ Lobide herkes modu değiştirebilir. **Varsayılan mod Takım.**
 
 | Mod | Nasıl |
 | --- | --- |
-| ⚔️ **Takım** (varsayılan) | Kırmızı ve Mavi takım, her takımın **ortak bir kasası** var. Lobide takımını seçersin: **Kırmızı**, **Mavi** ya da **Otomatik** (otomatik olanlar az kişili takıma geçer). İki takımda da en az 1 kişi olmalı. Kazanmak için gereken mantar takım büyüklüğüne göre artar: 1'erli takımda 5, 2'şerli 7, 3'erli 9, 5'erli 13. Takım arkadaşına vuramaz, dash ile sersemletemez, kasasından çalamazsın. |
+| ⚔️ **Takım** (varsayılan) | Kırmızı ve Mavi takım, her takımın **ortak bir kasası** var. Lobide takımını seçersin: **Kırmızı**, **Mavi** ya da **Otomatik** (otomatik olanlar az kişili takıma geçer). İki takımda da en az 1 kişi olmalı. Kazanmak için gereken mantar takım büyüklüğüne göre artar: 1'erli takımda 5, 2'şerli 7, 3'erli 9, 5'erli 13. Takım arkadaşına vuramaz, dash ile sersemletemez, kasasından çalamazsın. **Toplam mantar sınırlı:** oyunda aynı anda en fazla `2 × kazanma sayısı − 1` mantar olabilir (yerdekiler, sırtlardakiler ve kasalardakiler dahil): 7 ile kazanılıyorsa en fazla 13 mantar. Hepsi çıktıktan sonra yeni mantar gelmez; kazanmak için rakipten çalmak gerekir. Ekranın üstünde `🍄 9/13` sayacı gösterilir. |
 | 🍄 **Herkes tek** | Her oyuncunun kendi kasası var. 2–10 kişi. |
 
 **İzleyici:** Lobide **👁️ İzle**'ye basan oynamaz; hazır olması gerekmez, oyun başlayınca haritanın tamamını izler. Takım butonlarından birine basınca tekrar oyuncu olur.
@@ -124,6 +124,7 @@ Oyunun dengesi `shared/constants.js` içinden değiştirilir. Önemlileri:
 | --- | --- | --- |
 | `WIN_COUNT` | 5 | Herkes tek modunda kazanmak için gereken mantar |
 | `TEAM_WIN_BASE` / `TEAM_WIN_PER_PLAYER` | 5 / 2 | Takım kazanma sayısı = 5 + 2 × (takım büyüklüğü − 1) |
+| `teamMushroomCap()` | 2 × kazanma − 1 | Takım modunda aynı anda var olabilecek en fazla mantar (1'erli 9, 2'şerli 13, 3'erli 17, 5'erli 25) |
 | `GAME_DURATION` | 180 | Oyun süresi (sn) |
 | `MAP_RADIUS_BASE` / `MAP_RADIUS_PER_PLAYER` | 650 / 95 | Harita yarıçapı (2 kişi: 840, 10 kişi: 1600) |
 | `TACKLE_HITS` / `TACKLE_RANGE` / `TACKLE_DECAY` | 3 / 80 / 1000 | Kapma için vuruş sayısı, menzil, sayacın 1 düşme süresi (ms) |
@@ -141,7 +142,7 @@ Oyunun dengesi `shared/constants.js` içinden değiştirilir. Önemlileri:
 
 Spawn ayarları bot simülasyonuyla, bir oyunun 2–3 dakika sürmesi hedeflenerek seçildi (botlarla 2–10 oyuncu ve takım modunda medyan ~95–155 sn; gerçek oyuncular daha yavaş olduğu için biraz daha uzun sürer). Oyun çok kısa gelirse `SPAWN_FACTOR` ve `HOT_FACTOR`'u artırın.
 
-> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=9` sayılarını bir artırın.
+> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=10` sayılarını bir artırın.
 
 ## Çalıştırma
 

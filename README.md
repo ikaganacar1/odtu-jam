@@ -6,6 +6,7 @@
 
 - Big round map with a follow camera, bushes to hide in, mud that slows you, and a central hotspot where mushrooms drop more often (with a countdown).
 - **Team mode** by default (pick red/blue/auto in the lobby, shared crates) or free-for-all (2–10). Lobby spectators can watch.
+- In team mode at most `2 × win − 1` mushrooms exist at once (13 when 7 wins); after that only stealing moves them.
 - You carry **one** mushroom. Bring it to your crate — or deliberately drop it into someone else's.
 - Steal from undefended enemy crates (standing on your crate defends it).
 - Hit a carrier **3 times** to snatch their mushroom: each hit hooks them toward you, the counter decays 1/s, the victim is stunned.
