@@ -9,6 +9,7 @@
 //  - tension: danger pulse when you're about to be snatched, leader crate glow,
 //    animated scoreboard
 //  - big moments: "BAŞLA!" at the start, slow-motion zoom + confetti on a win
+//  - haptics: short phone vibrations on events that involve me (Android)
 
 var vel = {};              // id -> smoothed velocity (world units / s)
 var lastPos = {};
@@ -187,9 +188,47 @@ function drawFlyers(t) {
   }
 }
 
+// ---------------------------------------------------------------- haptics
+
+// Short phone vibrations on events that involve me. Android browsers support
+// navigator.vibrate; iOS Safari doesn't (calls are simply ignored there).
+var lastBuzzAt = 0;
+function buzz(pattern) {
+  if (!isTouch || !navigator.vibrate || document.hidden) return;
+  var now = performance.now();
+  if (now - lastBuzzAt < 80) return;            // don't stack buzzes
+  lastBuzzAt = now;
+  try { navigator.vibrate(pattern); } catch (e) {}
+}
+
+function hapticEvent(e) {
+  var me = network.id;
+  var mine = function (side) { var c = state && state.crates[side]; return !!c && c.members.indexOf(me) >= 0; };
+  if (e.kind === 'pickup' && e.by === me) buzz(15);
+  else if (e.kind === 'deposit') {
+    if (e.by === me) buzz([20, 40, 20]);
+    else if (mine(e.toSide)) buzz(15);
+  } else if (e.kind === 'steal') {
+    if (e.by === me) buzz(25);
+    else if ((e.members || []).indexOf(me) >= 0) buzz([60, 40, 60]);
+  } else if (e.kind === 'hit') {
+    if (e.target === me) buzz(e.hits >= 2 ? 55 : 35);
+    else if (e.by === me) buzz(15);
+  } else if (e.kind === 'snatch') {
+    if (e.target === me) buzz([80, 50, 120]);
+    else if (e.by === me) buzz(40);
+  } else if (e.kind === 'dashHit') {
+    if (e.target === me) buzz(120);
+    else if (e.by === me) buzz(50);
+  } else if (e.kind === 'rush') {
+    buzz([40, 60, 40]);
+  }
+}
+
 // Called from main.js for every game:event.
 function feelEvent(e) {
   var me = network.id;
+  hapticEvent(e);
   if (e.kind === 'pickup') {
     flyMushroom(e.type, { x: e.x, y: e.y }, e.by);
   } else if (e.kind === 'deposit') {

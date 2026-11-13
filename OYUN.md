@@ -95,6 +95,7 @@ Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığ�
 - **Kamera:** Gittiğin yöne biraz önden bakar. Kapma ve dash çarpmasında çok kısa, hafif bir yaklaşma olur. Mantar yağmurunda biraz uzaklaşır. Ters ve Sarhoş mantar taşırken kamera önden bakmaz, sadece seni takip eder.
 - **Mantar etkilerinin görüntüsü:** Hızlı → arkanda hayalet izler; Ağır → ayak izleri ve her adımda hafif sarsıntı; Ters → ekran kenarında mor dalga; Hayalet → kendini titreşen yarı saydam görürsün.
 - **Gerilim:** Mantar taşırken biri sana vuruyorsa ekran kenarı kırmızı nabız gibi atar (2/3'te daha hızlı ve güçlü). Kazanmaya 1 mantar kalan kasanın etrafı sarı parlar. Mantar yağmurunda ekran kenarı kırmızıya döner. Skor tablosunda sayı değişince sayı büyüyüp küçülür, sıralama değişince satırlar kayarak yer değiştirir.
+- **Titreşim (Android):** Seni ilgilendiren olaylarda telefon kısa titrer: mantar alma, kasaya koyma, sana vurulması (2/3'te daha güçlü), mantarının kapılması, kasanın soyulması, dash ile çarpma/çarpılma, mantar yağmuru, oyun başlangıcı ve bitişi. iPhone'da Safari titreşimi desteklemediği için olmaz.
 - **Büyük anlar:** Oyun başında ekranda büyük bir "BAŞLA!". Kazanınca ağır çekim, kamera kazanan kasaya zoom yapar, konfeti patlar ve "KAZANDIN!" yazar.
 
 ## Admin
@@ -128,7 +129,7 @@ Sunucu otoriter (server-authoritative): oyuncular sadece yön, aksiyon ve dash t
 | `server/game.js` | Oyunun kuralları: harita (çalı, çamur, merkez), mantar çıkarma, al/bırak/koy/çal/vur/dash, sersemleme, kasa savunması, takımlar, istatistikler, kazanma |
 | `shared/constants.js` | Sunucu ve client'ın ortak kullandığı bütün ayarlar |
 | `client/main.js` | Lobi, takip kamerası, canvas çizimi, efektler, emote'lar, joystick, tuşlar, skor tablosu, sonuç ekranı |
-| `client/feel.js` | Sadece görsel his: toz, uçan mantarlar, kamera önden bakma/zoom, mantar etkilerinin görüntüsü, tehlike/lider uyarıları, skor animasyonu, BAŞLA!/kazanma anı |
+| `client/feel.js` | Sadece görsel his ve titreşim: toz, uçan mantarlar, kamera önden bakma/zoom, mantar etkilerinin görüntüsü, tehlike/lider uyarıları, skor animasyonu, BAŞLA!/kazanma anı |
 | `client/index.html` | Giriş ekranı ve sonuç ekranının HTML/CSS'i |
 | `client/manifest.json`, `client/icon.svg` | "Ana ekrana ekle" ile tam ekran uygulama |
 | `test/` | `npm test` ile çalışan testler (lobi, sunucu, oyun döngüsü, oyun mekanikleri) |
@@ -159,7 +160,7 @@ Oyunun dengesi `shared/constants.js` içinden değiştirilir. Önemlileri:
 
 Spawn ayarları bot simülasyonuyla, bir oyunun 2–3 dakika sürmesi hedeflenerek seçildi (botlarla 2–10 oyuncu ve takım modunda medyan ~95–155 sn; gerçek oyuncular daha yavaş olduğu için biraz daha uzun sürer). Oyun çok kısa gelirse `SPAWN_FACTOR` ve `HOT_FACTOR`'u artırın.
 
-> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=16` sayılarını bir artırın.
+> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=17` sayılarını bir artırın.
 
 ## Çalıştırma
 
