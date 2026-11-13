@@ -4,7 +4,7 @@ const MUSHROOM_TYPES = Object.keys(C.MUSHROOMS);
 
 // One round of the mushroom game. The server is authoritative: clients only
 // send movement input and "action" presses; the server simulates and
-// broadcasts the full state every tick.
+// broadcasts the full state every tick. The map is a circle centered on (0,0).
 class Game {
   constructor(io, playerEntries, onGameEnd) {
     this.io = io;
@@ -15,21 +15,29 @@ class Game {
     this.nextSpawnAt = 0;
     this.spectators = new Set();
 
+    const entries = playerEntries.slice(0, C.MAX_PLAYERS);
+    this.playerCount = entries.length;
+    this.mapRadius = C.mapRadius(this.playerCount);
+
     this.mushrooms = new Map(); // id -> { id, type, x, y } (on the ground)
     this.nextMushroomId = 1;
 
     this.crates = [];           // index = slot
     this.players = new Map();   // socketId -> player
-    playerEntries.slice(0, C.MAX_PLAYERS).forEach(([id, { name }], slot) => {
-      const pos = C.CRATE_POSITIONS[slot];
-      this.crates.push({ slot, ownerId: id, ownerName: name, x: pos.x, y: pos.y, mushrooms: [] });
+    const ring = this.mapRadius * C.CRATE_RING;
+    entries.forEach(([id, { name }], slot) => {
+      const a = -Math.PI / 2 + (slot / entries.length) * Math.PI * 2;
+      const x = Math.cos(a) * ring;
+      const y = Math.sin(a) * ring;
+      this.crates.push({ slot, ownerId: id, ownerName: name, x, y, mushrooms: [] });
       this.players.set(id, {
         name, slot,
-        x: pos.x, y: pos.y,     // spawn on own crate
+        x, y,                   // spawn on own crate
         angle: 0, moving: false,
         carrying: null,         // mushroom type or null
         effects: {},            // type -> expiresAt (ms)
         lastActionAt: 0,
+        tackle: null,           // { target, hits, at } while hitting a carrier
       });
     });
   }
@@ -37,6 +45,7 @@ class Game {
   start() {
     const now = Date.now();
     this.endsAt = now + C.GAME_DURATION * 1000;
+    for (let i = 0; i < Math.ceil(this.playerCount * C.INITIAL_MUSHROOMS_PER_PLAYER); i++) this.spawnMushroom(true);
     this.scheduleSpawn(now);
     this.io.emit('game:start', this.getFullState(now));
 
@@ -54,11 +63,12 @@ class Game {
       this.scheduleSpawn(now);
     }
 
-    const R = C.PLAYER_RADIUS;
+    const limit = this.mapRadius - C.PLAYER_RADIUS;
     for (const p of this.players.values()) {
       for (const type in p.effects) {
         if (p.effects[type] <= now) delete p.effects[type];
       }
+      if (p.tackle && now - p.tackle.at > C.TACKLE_WINDOW) p.tackle = null;
       if (!p.moving) continue;
 
       let angle = p.angle;
@@ -68,8 +78,13 @@ class Game {
       if (p.effects.speed) speed *= C.SPEED_MULT;
       if (p.effects.slow) speed *= C.SLOW_MULT;
 
-      p.x = clamp(p.x + Math.cos(angle) * speed * dt, R, C.WORLD_WIDTH - R);
-      p.y = clamp(p.y + Math.sin(angle) * speed * dt, R, C.WORLD_HEIGHT - R);
+      p.x += Math.cos(angle) * speed * dt;
+      p.y += Math.sin(angle) * speed * dt;
+      const d = Math.hypot(p.x, p.y);
+      if (d > limit) {
+        p.x *= limit / d;
+        p.y *= limit / d;
+      }
     }
 
     if (now >= this.endsAt) {
@@ -82,18 +97,22 @@ class Game {
   // --- Mushrooms -----------------------------------------------------------
 
   scheduleSpawn(now) {
-    this.nextSpawnAt = now + C.MUSHROOM_SPAWN_MIN +
-      Math.random() * (C.MUSHROOM_SPAWN_MAX - C.MUSHROOM_SPAWN_MIN);
+    const base = clamp(C.SPAWN_FACTOR / Math.pow(this.playerCount, C.SPAWN_EXP), C.SPAWN_INTERVAL_MIN, C.SPAWN_INTERVAL_MAX);
+    const jitter = 0.7 + Math.random() * 0.6;
+    this.nextSpawnAt = now + base * jitter * 1000;
   }
 
-  spawnMushroom() {
-    if (this.mushrooms.size >= C.MAX_GROUND_MUSHROOMS) return;
-    const margin = 60;
-    for (let attempt = 0; attempt < 30; attempt++) {
-      const x = margin + Math.random() * (C.WORLD_WIDTH - margin * 2);
-      const y = margin + Math.random() * (C.WORLD_HEIGHT - margin * 2);
+  spawnMushroom(force) {
+    const cap = Math.ceil(this.playerCount * C.MAX_GROUND_PER_PLAYER) + 1;
+    if (!force && this.mushrooms.size >= cap) return;
+    const maxR = this.mapRadius - 80;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const r = Math.sqrt(Math.random()) * maxR;
+      const a = Math.random() * Math.PI * 2;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
       const nearCrate = this.crates.some((c) => dist(x, y, c.x, c.y) < C.SPAWN_CRATE_CLEARANCE);
-      const nearOther = [...this.mushrooms.values()].some((m) => dist(x, y, m.x, m.y) < 80);
+      const nearOther = [...this.mushrooms.values()].some((m) => dist(x, y, m.x, m.y) < 120);
       if (nearCrate || nearOther) continue;
       const type = MUSHROOM_TYPES[Math.floor(Math.random() * MUSHROOM_TYPES.length)];
       this.addGroundMushroom(type, x, y);
@@ -109,10 +128,14 @@ class Game {
   // Player takes a mushroom onto their back and gets its side effect.
   take(p, type, now) {
     p.carrying = type;
+    p.tackle = null;
     p.effects[type] = now + C.MUSHROOMS[type].duration;
   }
 
-  // Single action button: deposit / drop / pick up / steal depending on context.
+  // Single action button. Carrying: deposit into the crate you're standing
+  // in (yours or someone else's) or drop on the ground. Empty-handed: pick up
+  // from the ground, hit a nearby carrier (TACKLE_HITS hits snatch it), or
+  // steal from someone else's crate.
   handleAction(socketId) {
     const p = this.players.get(socketId);
     if (!p || this.ended) return;
@@ -122,19 +145,22 @@ class Game {
 
     if (p.carrying) {
       const type = p.carrying;
-      const own = this.crates[p.slot];
+      const crate = this.crateAt(p);
       p.carrying = null;
-      if (dist(p.x, p.y, own.x, own.y) <= C.CRATE_RADIUS) {
-        own.mushrooms.push(type);
-        this.emitEvent({ kind: 'deposit', by: socketId, name: p.name, slot: p.slot, type, count: own.mushrooms.length });
-        if (own.mushrooms.length >= C.WIN_COUNT) this.endGame('win', socketId);
+      if (crate) {
+        crate.mushrooms.push(type);
+        this.emitEvent({
+          kind: 'deposit', by: socketId, name: p.name, slot: p.slot, type,
+          to: crate.ownerId, toName: crate.ownerName, toSlot: crate.slot, count: crate.mushrooms.length,
+        });
+        if (crate.mushrooms.length >= C.WIN_COUNT) this.endGame('win', crate.ownerId);
       } else {
         this.addGroundMushroom(type, p.x, p.y);
       }
       return;
     }
 
-    // Pick up the nearest mushroom on the ground
+    // 1. Pick up the nearest mushroom on the ground
     let best = null;
     let bestDist = C.PLAYER_RADIUS + C.PICKUP_RANGE;
     for (const m of this.mushrooms.values()) {
@@ -147,18 +173,49 @@ class Game {
       return;
     }
 
-    // Steal from another player's crate
-    for (const crate of this.crates) {
-      if (crate.slot === p.slot || crate.mushrooms.length === 0) continue;
-      if (dist(p.x, p.y, crate.x, crate.y) > C.CRATE_RADIUS) continue;
+    // 2. Hit the nearest player carrying a mushroom
+    let target = null;
+    let targetId = null;
+    let targetDist = C.TACKLE_RANGE;
+    for (const [id, o] of this.players) {
+      if (id === socketId || !o.carrying) continue;
+      const d = dist(p.x, p.y, o.x, o.y);
+      if (d <= targetDist) { target = o; targetId = id; targetDist = d; }
+    }
+    if (target) {
+      if (!p.tackle || p.tackle.target !== targetId) p.tackle = { target: targetId, hits: 0, at: now };
+      p.tackle.hits++;
+      p.tackle.at = now;
+      const hits = p.tackle.hits;
+      if (hits >= C.TACKLE_HITS) {
+        const type = target.carrying;
+        target.carrying = null;
+        this.take(p, type, now);
+        this.emitEvent({
+          kind: 'snatch', by: socketId, name: p.name, slot: p.slot,
+          target: targetId, targetName: target.name, targetSlot: target.slot, type,
+        });
+      } else {
+        this.emitEvent({ kind: 'hit', by: socketId, target: targetId, hits, x: Math.round(target.x), y: Math.round(target.y) });
+      }
+      return;
+    }
+
+    // 3. Steal from someone else's crate
+    const crate = this.crateAt(p);
+    if (crate && crate.slot !== p.slot && crate.mushrooms.length) {
       const type = crate.mushrooms.pop();
       this.take(p, type, now);
       this.emitEvent({
         kind: 'steal', by: socketId, name: p.name, slot: p.slot,
         from: crate.ownerId, fromName: crate.ownerName, fromSlot: crate.slot, type,
       });
-      return;
     }
+  }
+
+  // The crate whose zone the player stands in (crates never overlap).
+  crateAt(p) {
+    return this.crates.find((c) => dist(p.x, p.y, c.x, c.y) <= C.CRATE_RADIUS) || null;
   }
 
   handleInput(socketId, { angle, moving }) {
@@ -180,12 +237,17 @@ class Game {
         x: Math.round(p.x), y: Math.round(p.y),
         angle: p.angle, moving: p.moving,
         carrying: p.carrying, effects,
+        tackle: p.tackle ? { target: p.tackle.target, hits: p.tackle.hits } : null,
       };
     }
     return {
+      mapRadius: this.mapRadius,
       players,
       mushrooms: [...this.mushrooms.values()].map((m) => ({ id: m.id, type: m.type, x: Math.round(m.x), y: Math.round(m.y) })),
-      crates: this.crates.map((c) => ({ slot: c.slot, ownerId: c.ownerId, ownerName: c.ownerName, x: c.x, y: c.y, mushrooms: c.mushrooms })),
+      crates: this.crates.map((c) => ({
+        slot: c.slot, ownerId: c.ownerId, ownerName: c.ownerName,
+        x: Math.round(c.x), y: Math.round(c.y), mushrooms: c.mushrooms,
+      })),
       timer: Math.max(0, Math.ceil((this.endsAt - now) / 1000)),
     };
   }
