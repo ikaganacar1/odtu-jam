@@ -230,3 +230,27 @@ test('a dropped player who never comes back is removed after the window', (t) =>
   assert.equal(game.ended, true);
   assert.equal(events.find((e) => e.event === 'game:end').data.reason, 'abandoned');
 });
+
+test('team mode never has more than teams × win − 1 mushrooms in play', (t) => {
+  const { game, p } = setup(t, { players: 4, mode: 'teams' });
+  assert.equal(game.winCount, 7);
+  assert.equal(game.mushroomCap, 13);
+  game.nextSpawnAt = game.nextHotAt = 0;
+  for (let i = 0; i < 400; i++) { game.spawnMushroom(true); game.spawnHotMushroom(); }
+  assert.equal(game.totalMushrooms(), 13);
+  // mushrooms in crates and on backs count toward the cap too
+  const ground = [...game.mushrooms.values()];
+  game.mushrooms.delete(ground[0].id);
+  game.crates[0].mushrooms.push(ground[0].type);
+  game.mushrooms.delete(ground[1].id);
+  p('p1').carrying = ground[1].type;
+  game.spawnMushroom(true);
+  assert.equal(game.totalMushrooms(), 13);
+  assert.equal(game.getFullState().mushroomCap, 13);
+});
+
+test('free-for-all has no total mushroom cap', (t) => {
+  const { game } = setup(t);
+  assert.equal(game.mushroomCap, null);
+  assert.equal(game.capReached(), false);
+});

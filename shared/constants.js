@@ -99,6 +99,12 @@ CONSTANTS.mapRadius = function (players) {
   return CONSTANTS.MAP_RADIUS_BASE + CONSTANTS.MAP_RADIUS_PER_PLAYER * players;
 };
 
+// Team mode: total mushrooms that can exist at once (ground + carried + crates).
+// teams × win − 1, e.g. 13 when 7 wins: a team must hold the majority to win.
+CONSTANTS.teamMushroomCap = function (winCount) {
+  return CONSTANTS.TEAMS.length * winCount - 1;
+};
+
 CONSTANTS.teamWinCount = function (teamSize) {
   return CONSTANTS.TEAM_WIN_BASE + CONSTANTS.TEAM_WIN_PER_PLAYER * Math.max(0, teamSize - 1);
 };

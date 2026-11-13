@@ -747,7 +747,8 @@ function drawMap(t) {
     ctx.beginPath(); ctx.arc(0, 0, C.HOT_RADIUS, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
     ctx.lineDashOffset = 0;
-    outlinedText(state.hotNextIn + 's', 0, -C.HOT_RADIUS - 16, worldFont(14, 26), '#fde047', '🍄');
+    var capFull = state.mushroomCap && state.mushroomTotal >= state.mushroomCap;
+    outlinedText(capFull ? 'bitti' : state.hotNextIn + 's', 0, -C.HOT_RADIUS - 16, worldFont(14, 26), '#fde047', '🍄');
   }
 
   ctx.strokeStyle = '#2b4a0e';
@@ -1152,6 +1153,19 @@ function drawTimer() {
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'center';
   ctx.fillText(text, view.w / 2, 6 + h / 2 + 1);
+
+  // team mode: how many of the capped mushrooms exist; once all are out only stealing is left
+  if (state.mushroomCap) {
+    var full = state.mushroomTotal >= state.mushroomCap;
+    var t2 = '🍄 ' + state.mushroomTotal + '/' + state.mushroomCap + (full ? ' · hepsi çıktı' : '');
+    ctx.font = '600 ' + (fs - 3) + 'px Fredoka, system-ui, sans-serif';
+    var w2 = ctx.measureText(t2).width + 20, h2 = fs + 6;
+    ctx.fillStyle = full ? 'rgba(180,83,9,0.85)' : 'rgba(0,0,0,0.5)';
+    roundRect(view.w / 2 - w2 / 2, 6 + h + 4, w2, h2, h2 / 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(t2, view.w / 2, 6 + h + 4 + h2 / 2 + 1);
+  }
   ctx.textBaseline = 'alphabetic';
 }
 
