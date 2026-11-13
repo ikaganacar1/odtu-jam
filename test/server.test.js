@@ -108,7 +108,16 @@ test('malformed lobby messages leave the server alive and player state unchanged
   const trimmed = waitFor(socket, 'lobby:update', (s) => s.players[0].name.length === C.NAME_MAX_LENGTH);
   socket.emit('name:update', { name: 'x'.repeat(C.NAME_MAX_LENGTH + 10) });
   await trimmed;
-  assert.equal((await fetch(server.url)).status, 200);
+  const page = await fetch(server.url);
+  assert.equal(page.status, 200);
+  const scripts = [...(await page.text()).matchAll(/<script[^>]+src="([^"]+)"/g)].map(match => match[1]);
+  assert(scripts.some(src => src.startsWith('shared/movement.js')));
+  assert(scripts.some(src => src.startsWith('network/motion.js')));
+  for (const src of scripts) {
+    const asset = await fetch(server.url + '/' + src);
+    assert.equal(asset.status, 200, src);
+    assert.match(asset.headers.get('content-type'), /javascript/);
+  }
   assert.equal(server.child.exitCode, null);
 });
 
@@ -190,4 +199,38 @@ test('a round activation cancels countdowns and suppresses lobby restarts', (t) 
   assert.equal(lobby.countdownTimer, null);
   lobby.setReady('b', true);
   assert.notEqual(lobby.countdownTimer, null);
+});
+
+test('prediction batches are acknowledged over Socket.IO and stale rounds cannot move players', async (t) => {
+  const server = await startServer(t);
+  const a = await server.connect('Predicted player');
+  const b = await server.connect('Other player');
+  const start = waitFor(a, 'game:start');
+  a.emit('ready', { ready: true }); b.emit('ready', { ready: true });
+  const initial = await start;
+  assert.equal(typeof initial.roundId, 'string');
+  assert(Number.isFinite(initial.serverTime));
+  const batch = { roundId: initial.roundId, intent: { angle: 0, moving: true },
+    commands: [1, 2, 3].map(seq => ({ seq, angle: 0, moving: true })) };
+  const acknowledged = waitFor(a, 'game:state', s => s.players[a.id].inputSeq === 3);
+  a.emit('input', batch);
+  const applied = await acknowledged;
+  assert(applied.serverTime > initial.serverTime);
+  assert(applied.players[a.id].x > initial.players[a.id].x);
+  const unchanged = waitFor(a, 'game:state', s => s.serverTime > applied.serverTime);
+  a.emit('input', batch); // Retrying the same sequence must not apply it twice.
+  a.emit('input', { ...batch, roundId: 'previous-round', commands: [{ seq: 4, angle: Math.PI, moving: true }] });
+  a.emit('input', { ...batch, commands: [null] });
+  a.emit('input', { ...batch, commands: [{ seq: 4, angle: 0, moving: 'true' }] });
+  a.emit('dash', { roundId: 'previous-round' });
+  a.emit('action', { roundId: 'previous-round' });
+  const next = await unchanged;
+  assert.equal(next.players[a.id].inputSeq, 3);
+  assert.equal(next.players[a.id].x, applied.players[a.id].x);
+  assert.equal(next.players[a.id].dashing, false);
+  const dashed = waitFor(a, 'game:state', s => s.players[a.id].dashing);
+  a.emit('input', { roundId: initial.roundId, commands: [], intent: { angle: Math.PI / 2, moving: true } });
+  a.emit('dash', { roundId: initial.roundId });
+  assert.equal((await dashed).players[a.id].dashAngle, Math.PI / 2);
+  assert.equal(server.child.exitCode, null);
 });
