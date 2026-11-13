@@ -3,9 +3,9 @@
 //
 //  - dust puffs while running / turning hard
 //  - mushrooms fly in an arc (ground → back, back → crate, crate → thief, victim → snatcher)
-//  - camera leads the movement, punches in on big hits, pulls out during the rush
+//  - camera gently leads the movement, small punch on big hits, slight pull-out during the rush
 //  - per-mushroom visuals: speed afterimages, slow footprints, reverse edge wave,
-//    dizzy camera wobble, ghost shimmer
+//    ghost shimmer
 //  - tension: danger pulse when you're about to be snatched, leader crate glow,
 //    animated scoreboard
 //  - big moments: "BAŞLA!" at the start, slow-motion zoom + confetti on a win
@@ -111,21 +111,28 @@ function dustPuff(x, y, v, n) {
 // Camera: follow me, lead in the movement direction, zoom punch on big hits,
 // pull out a bit during the rush, wobble when carrying a dizzy mushroom.
 function feelCamera(me, myPos, t, dt) {
+  // Gentle look-ahead in the movement direction. Kept small and slow so it
+  // doesn't swing around; turned off while the movement itself is erratic
+  // (Ters / Sarhoş), where following it made the camera lurch.
   var v = vel[network.id] || { x: 0, y: 0 };
-  var lead = 0.35, maxLead = 130;
-  var tx = Math.max(-maxLead, Math.min(maxLead, v.x * lead));
-  var ty = Math.max(-maxLead, Math.min(maxLead, v.y * lead));
-  var k = 1 - Math.exp(-dt * 3);
+  var erratic = me && (me.carrying === 'reverse' || me.carrying === 'dizzy');
+  var lead = 0.15, maxLead = 55;
+  var tx = 0, ty = 0;
+  if (!erratic) {
+    tx = v.x * lead; ty = v.y * lead;
+    var len = Math.hypot(tx, ty);
+    if (len > maxLead) { tx *= maxLead / len; ty *= maxLead / len; }
+  }
+  var k = 1 - Math.exp(-dt * 1.6);
   camFx.lx += (tx - camFx.lx) * k;
   camFx.ly += (ty - camFx.ly) * k;
-  var zoomTarget = state.rush ? 0.9 : 1;
-  camFx.zoom += (zoomTarget - camFx.zoom) * (1 - Math.exp(-dt * 2));
-  var rot = me && me.carrying === 'dizzy' ? Math.sin(t / 420) * 0.045 : 0;
+  var zoomTarget = state.rush ? 0.95 : 1;
+  camFx.zoom += (zoomTarget - camFx.zoom) * (1 - Math.exp(-dt * 1.5));
   return {
     x: myPos.x + camFx.lx,
     y: myPos.y + camFx.ly,
     scale: view.h / C.CAMERA_VIEW_HEIGHT * camFx.zoom * (1 + camFx.punch),
-    rot: rot,
+    rot: 0,   // no camera roll (the Sarhoş wobble made people dizzy for real)
   };
 }
 
@@ -202,9 +209,9 @@ function feelEvent(e) {
     floaters.push({ x: c.x, y: c.y - 70, text: '−1', life: 0.9, color: '#f87171' });
   } else if (e.kind === 'snatch') {
     flyMushroom(e.type, e.target, e.by);
-    if (e.by === me || e.target === me) camFx.punch = Math.max(camFx.punch, 0.1);
+    if (e.by === me || e.target === me) camFx.punch = Math.max(camFx.punch, 0.05);
   } else if (e.kind === 'dashHit') {
-    if (e.by === me || e.target === me) camFx.punch = Math.max(camFx.punch, 0.08);
+    if (e.by === me || e.target === me) camFx.punch = Math.max(camFx.punch, 0.04);
   }
 }
 

@@ -92,8 +92,8 @@ Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığ�
 - **Vuruş hissiyatı:** ekran sarsıntısı, beyaz parlama, kıvılcım, kanca çizgisi, sersemleyenin başında dönen yıldızlar, dash izi.
 - **Hareket:** Karakter tam hıza anında çıkmıyor ve anında durmuyor; ~0.1 sn'lik kısa bir hızlanma/yavaşlama var. Koşarken ve keskin dönerken ayaktan toz çıkar.
 - **Uçan mantarlar:** Mantar yerden sırta, sırttan kasaya, kasadan çalana, kurbanın sırtından kapana kavis çizerek uçar. Kasaya düşünce kasa zıplar ve `+1` çıkar; çalınınca `−1`.
-- **Kamera:** Gittiğin yöne biraz önden bakar. Kapma ve dash çarpmasında bir anlık yaklaşır. Mantar yağmurunda hafifçe uzaklaşır.
-- **Mantar etkilerinin görüntüsü:** Hızlı → arkanda hayalet izler; Ağır → ayak izleri ve her adımda hafif sarsıntı; Ters → ekran kenarında mor dalga; Sarhoş → kamera da yalpalar; Hayalet → kendini titreşen yarı saydam görürsün.
+- **Kamera:** Gittiğin yöne biraz önden bakar. Kapma ve dash çarpmasında çok kısa, hafif bir yaklaşma olur. Mantar yağmurunda biraz uzaklaşır. Ters ve Sarhoş mantar taşırken kamera önden bakmaz, sadece seni takip eder.
+- **Mantar etkilerinin görüntüsü:** Hızlı → arkanda hayalet izler; Ağır → ayak izleri ve her adımda hafif sarsıntı; Ters → ekran kenarında mor dalga; Hayalet → kendini titreşen yarı saydam görürsün.
 - **Gerilim:** Mantar taşırken biri sana vuruyorsa ekran kenarı kırmızı nabız gibi atar (2/3'te daha hızlı ve güçlü). Kazanmaya 1 mantar kalan kasanın etrafı sarı parlar. Mantar yağmurunda ekran kenarı kırmızıya döner. Skor tablosunda sayı değişince sayı büyüyüp küçülür, sıralama değişince satırlar kayarak yer değiştirir.
 - **Büyük anlar:** Oyun başında ekranda büyük bir "BAŞLA!". Kazanınca ağır çekim, kamera kazanan kasaya zoom yapar, konfeti patlar ve "KAZANDIN!" yazar.
 
@@ -159,7 +159,7 @@ Oyunun dengesi `shared/constants.js` içinden değiştirilir. Önemlileri:
 
 Spawn ayarları bot simülasyonuyla, bir oyunun 2–3 dakika sürmesi hedeflenerek seçildi (botlarla 2–10 oyuncu ve takım modunda medyan ~95–155 sn; gerçek oyuncular daha yavaş olduğu için biraz daha uzun sürer). Oyun çok kısa gelirse `SPAWN_FACTOR` ve `HOT_FACTOR`'u artırın.
 
-> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=15` sayılarını bir artırın.
+> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=16` sayılarını bir artırın.
 
 ## Çalıştırma
 
