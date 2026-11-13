@@ -10,8 +10,8 @@ Haritada çıkan mantarları toplayıp **kendi kasana** taşı. Kasasında ilk *
 
 - Harita **daire** şeklinde ve büyük. Oyuncu sayısı arttıkça harita da büyür.
 - Kasalar haritanın kenarına yakın bir çember üzerinde, eşit aralıklarla dizilir. Her oyuncu kendi kasasının üstünde doğar.
-- Kamera seni takip eder ve **sadece etrafındaki bir alanı görürsün**. Dışarısı karanlıktır; oradaki oyuncular ve mantarlar görünmez.
-- Kendi kasan görüş alanının dışındaysa, ekranda kasanı gösteren bir ok ve uzaklığı çıkar.
+- Kamera seni takip eder; ekranda haritanın sadece etrafındaki kısmı görünür.
+- Kendi kasan ekranın dışındaysa, ekranın kenarında kasanı gösteren bir ok ve uzaklığı çıkar.
 
 ## Kurallar
 
@@ -21,7 +21,7 @@ Haritada çıkan mantarları toplayıp **kendi kasana** taşı. Kasasında ilk *
 4. Mantarı **bilerek başkasının kasasına** da koyabilirsin. Örneğin kötü etkili bir mantarı, onu çalacak kişiye tuzak olsun diye oraya bırakabilirsin. Dikkat: o mantar kasa sahibinin sayısına eklenir.
 5. **Başkasının kasasından çalabilirsin.** Kasaya en son konan mantar çalınır. Kendi kasandan mantar geri alamazsın.
 6. **Mantar taşıyan birine 3 kez vurarak** mantarını kapabilirsin. Bunun için sırtının boş olması ve ona yakın durman gerekir. Vuruşlar arasında 1.5 saniyeden fazla beklersen sayaç sıfırlanır.
-7. **Her mantarın bir yan etkisi vardır.** Mantarı kim alırsa o etkilenir: yerden alan da, kasadan çalan da, vurup kapan da. Mantar el değiştirdikçe etkisi her yeni sahibine geçer.
+7. **Her mantarın bir yan etkisi vardır ve mantarı taşıdığın sürece devam eder.** Mantarı bıraktığın, kasaya koyduğun ya da elinden kapıldığı anda etki biter. Mantarı yerden alan, kasadan çalan ya da vurup kapan herkes, taşıdığı sürece aynı etkiyi yaşar.
 8. Kasasında **5 mantar** olan oyuncu anında kazanır. Bu, başkası onun kasasına koyduğu için olsa bile geçerlidir.
 
 ### Oyun nasıl biter?
@@ -36,16 +36,16 @@ Oyundan çıkan oyuncunun sırtındaki mantar yere düşer. Kasası haritada kal
 
 ## Mantarlar
 
-Etkiler mantarı aldığın anda başlar ve süre dolunca biter. Farklı mantarların etkileri aynı anda üst üste binebilir.
+Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığı anda biter. Sırtında tek mantar olduğu için aynı anda tek etki yaşarsın.
 
-| Mantar | Renk | Süre | Etki |
-| --- | --- | --- | --- |
-| **Hızlı** | 🔴 kırmızı | 5 sn | 1.7 kat hızlı koşarsın |
-| **Ağır** | 🔵 lacivert | 5 sn | Hızın yarıya düşer |
-| **Ters** | 🟣 mor | 5 sn | Kontroller ters döner |
-| **Kör** | 🟤 gri | 5 sn | Görüş alanın çok küçülür |
-| **Hayalet** | ⚪ beyaz | 6 sn | Diğerleri seni göremez, sadece sırtındaki mantar havada süzülür |
-| **Sarhoş** | 🩷 pembe | 5 sn | Yalpalayarak yürürsün |
+| Mantar | Renk | Etki (taşıdığın sürece) |
+| --- | --- | --- |
+| **Hızlı** | 🔴 kırmızı | 1.7 kat hızlı koşarsın |
+| **Ağır** | 🔵 lacivert | Hızın yarıya düşer |
+| **Ters** | 🟣 mor | Kontroller ters döner |
+| **Kör** | 🟤 gri | Ekran kararır, sadece etrafındaki küçük bir alanı görürsün |
+| **Hayalet** | ⚪ beyaz | Diğerleri seni göremez, sadece sırtındaki mantar havada süzülür |
+| **Sarhoş** | 🩷 pembe | Yalpalayarak yürürsün |
 
 Etkisi altındaki oyuncuların etrafında, mantarın renginde dönen bir halka görünür.
 
@@ -77,7 +77,7 @@ Etkisi altındaki oyuncuların etrafında, mantarın renginde dönen bir halka g
 
 - **Sol üstte skor tablosu:** herkes kasasındaki mantar sayısına göre sıralı, sırtında mantar taşıyanın yanında mantar renginde bir nokta görünür.
 - **Üstte ortada** kalan süre. Son 20 saniyede kırmızıya döner.
-- **Altta** sana etki eden mantarlar ve kalan süreleri.
+- **Altta** taşıdığın mantarın etkisi.
 - **Bildirimler:** kapma, çalma, kasaya koyma, başkasının kasasına koyma.
 - İzleyiciler haritanın tamamını, sis olmadan görür.
 
@@ -96,7 +96,7 @@ Sunucu otoriter (server-authoritative): oyuncular sadece yön ve aksiyon tuşu g
 | `server/lobby.js` | Lobi: isimler, hazır durumu, geri sayım |
 | `server/game.js` | Oyunun kuralları: daire harita, mantar çıkarma, al/bırak/koy/çal/vur, etkiler, kazanma |
 | `shared/constants.js` | Sunucu ve client'ın ortak kullandığı bütün ayarlar |
-| `client/main.js` | Lobi, kamera + görüş sisi, canvas çizimi, ekran sarsıntısı, joystick, aksiyon tuşu, skor tablosu |
+| `client/main.js` | Lobi, takip kamerası, canvas çizimi, ekran sarsıntısı, joystick, aksiyon tuşu, skor tablosu |
 | `client/index.html` | Giriş ekranı ve sonuç ekranının HTML/CSS'i |
 | `client/network/socket.js` | Socket.IO bağlantısı |
 
@@ -110,19 +110,18 @@ Oyunun dengesi `shared/constants.js` içinden değiştirilir:
 | `GAME_DURATION` | 180 | Oyun süresi (sn) |
 | `MIN_PLAYERS` / `MAX_PLAYERS` | 2 / 10 | Oyuncu sayısı |
 | `MAP_RADIUS_BASE` / `MAP_RADIUS_PER_PLAYER` | 650 / 95 | Harita yarıçapı = taban + oyuncu başına ek (2 kişi: 840, 10 kişi: 1600) |
-| `VISION_RADIUS` | 380 | Etrafında görebildiğin alan |
 | `CAMERA_VIEW_HEIGHT` | 800 | Ekranın dikeyde gösterdiği alan (küçültürsen yakınlaşır) |
 | `PLAYER_SPEED` | 260 | Normal yürüme hızı |
 | `TACKLE_HITS` / `TACKLE_RANGE` / `TACKLE_WINDOW` | 3 / 80 / 1500 | Kapmak için vuruş sayısı, menzil, vuruşlar arası en fazla süre (ms) |
 | `SPAWN_FACTOR` / `SPAWN_EXP` | 36 / 0.75 | Mantar çıkma aralığı = 36 / oyuncu^0.75 sn (2 kişi ≈ 21 sn, 4 ≈ 13 sn, 10 ≈ 6 sn), ±%30 rastgele |
 | `MAX_GROUND_PER_PLAYER` | 0.6 | Yerde aynı anda en fazla ⌈oyuncu × 0.6⌉ + 1 mantar |
-| `MUSHROOMS.*.duration` | 5000–6000 | Her mantarın etki süresi (ms) |
+| `BLIND_RADIUS` | 130 | Kör mantar taşırken görebildiğin alan |
 
 Mantar çıkma ayarları, botlarla yapılan simülasyonda bir oyunun 2–3 dakika sürmesi hedeflenerek seçildi. Gerçek oyuncularla oynayıp gerekirse `SPAWN_FACTOR`'u değiştirin: değer artarsa mantar azalır ve oyun uzar.
 
 **Yeni mantar eklemek için:** `MUSHROOMS` listesine yeni bir tür ekle (isim, renk, süre, açıklama). Etkisini `server/game.js` içindeki `tick()` fonksiyonunda uygula; ekranda farklı görünmesi gerekiyorsa `client/main.js`'te çiz.
 
-> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=4` sayılarını bir artırın, yoksa oyuncular eski sürümü görmeye devam edebilir.
+> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=5` sayılarını bir artırın, yoksa oyuncular eski sürümü görmeye devam edebilir.
 
 ## Çalıştırma
 

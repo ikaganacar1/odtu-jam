@@ -35,7 +35,6 @@ class Game {
         x, y,                   // spawn on own crate
         angle: 0, moving: false,
         carrying: null,         // mushroom type or null
-        effects: {},            // type -> expiresAt (ms)
         lastActionAt: 0,
         tackle: null,           // { target, hits, at } while hitting a carrier
       });
@@ -65,18 +64,17 @@ class Game {
 
     const limit = this.mapRadius - C.PLAYER_RADIUS;
     for (const p of this.players.values()) {
-      for (const type in p.effects) {
-        if (p.effects[type] <= now) delete p.effects[type];
-      }
       if (p.tackle && now - p.tackle.at > C.TACKLE_WINDOW) p.tackle = null;
       if (!p.moving) continue;
 
+      // The carried mushroom's side effect lasts exactly as long as you carry it.
+      const fx = p.carrying;
       let angle = p.angle;
       let speed = C.PLAYER_SPEED;
-      if (p.effects.reverse) angle += Math.PI;
-      if (p.effects.dizzy) angle += Math.sin(now / 180) * 1.3;
-      if (p.effects.speed) speed *= C.SPEED_MULT;
-      if (p.effects.slow) speed *= C.SLOW_MULT;
+      if (fx === 'reverse') angle += Math.PI;
+      if (fx === 'dizzy') angle += Math.sin(now / 180) * 1.3;
+      if (fx === 'speed') speed *= C.SPEED_MULT;
+      if (fx === 'slow') speed *= C.SLOW_MULT;
 
       p.x += Math.cos(angle) * speed * dt;
       p.y += Math.sin(angle) * speed * dt;
@@ -125,11 +123,10 @@ class Game {
     this.mushrooms.set(id, { id, type, x, y });
   }
 
-  // Player takes a mushroom onto their back and gets its side effect.
-  take(p, type, now) {
+  // Player takes a mushroom onto their back; its side effect is active while carried.
+  take(p, type) {
     p.carrying = type;
     p.tackle = null;
-    p.effects[type] = now + C.MUSHROOMS[type].duration;
   }
 
   // Single action button. Carrying: deposit into the crate you're standing
@@ -169,7 +166,7 @@ class Game {
     }
     if (best) {
       this.mushrooms.delete(best.id);
-      this.take(p, best.type, now);
+      this.take(p, best.type);
       return;
     }
 
@@ -190,7 +187,7 @@ class Game {
       if (hits >= C.TACKLE_HITS) {
         const type = target.carrying;
         target.carrying = null;
-        this.take(p, type, now);
+        this.take(p, type);
         this.emitEvent({
           kind: 'snatch', by: socketId, name: p.name, slot: p.slot,
           target: targetId, targetName: target.name, targetSlot: target.slot, type,
@@ -205,7 +202,7 @@ class Game {
     const crate = this.crateAt(p);
     if (crate && crate.slot !== p.slot && crate.mushrooms.length) {
       const type = crate.mushrooms.pop();
-      this.take(p, type, now);
+      this.take(p, type);
       this.emitEvent({
         kind: 'steal', by: socketId, name: p.name, slot: p.slot,
         from: crate.ownerId, fromName: crate.ownerName, fromSlot: crate.slot, type,
@@ -230,8 +227,7 @@ class Game {
   getFullState(now = Date.now()) {
     const players = {};
     for (const [id, p] of this.players) {
-      const effects = {};
-      for (const type in p.effects) effects[type] = Math.max(0, p.effects[type] - now);
+      const effects = p.carrying ? { [p.carrying]: true } : {};   // active while carried
       players[id] = {
         name: p.name, slot: p.slot,
         x: Math.round(p.x), y: Math.round(p.y),

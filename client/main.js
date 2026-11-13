@@ -409,8 +409,9 @@ function frame(t) {
   var sx = (Math.random() * 2 - 1) * shake.mag;
   var sy = (Math.random() * 2 - 1) * shake.mag;
 
-  var vision = me && me.effects.blind ? C.BLIND_RADIUS : C.VISION_RADIUS;
-  var limitVision = !!playing;
+  // Only the Kör (blind) mushroom limits sight; otherwise the follow camera
+  // itself is what limits how much of the big map you see.
+  var blind = !!(playing && me.effects.blind);
 
   ctx.save();
   ctx.translate(view.w / 2 + sx, view.h / 2 + sy);
@@ -419,17 +420,15 @@ function frame(t) {
 
   drawMap();
   drawCrates();
-  drawGroundMushrooms(t, limitVision ? myPos : null, vision);
-  drawPlayers(t, limitVision ? myPos : null, vision);
+  drawGroundMushrooms(t, blind ? myPos : null, C.BLIND_RADIUS);
+  drawPlayers(t, blind ? myPos : null, C.BLIND_RADIUS);
   drawParticles();
   var hint = playing ? actionHint(me) : null;
   if (hint && !isTouch) drawWorldHint(hint);
   ctx.restore();
 
-  if (limitVision) {
-    drawFog(view.w / 2 + sx, view.h / 2 + sy, vision * cam.scale, !!me.effects.blind);
-    drawCrateArrow(me, myPos);
-  }
+  if (blind) drawFog(view.w / 2 + sx, view.h / 2 + sy, C.BLIND_RADIUS * cam.scale);
+  if (playing) drawCrateArrow(me, myPos);
   drawTimer();
   drawScoreboard();
   if (me) drawEffects(me);
@@ -712,9 +711,9 @@ function drawMushroom(x, y, s, color, alpha) {
   ctx.restore();
 }
 
-// Darkness outside the player's vision circle.
-function drawFog(cx, cy, r, blind) {
-  var alpha = blind ? 0.97 : 0.86;
+// Darkness outside a small circle around the player (Kör mushroom).
+function drawFog(cx, cy, r) {
+  var alpha = 0.97;
   var g = ctx.createRadialGradient(cx, cy, r * 0.7, cx, cy, r);
   g.addColorStop(0, 'rgba(4,8,4,0)');
   g.addColorStop(1, 'rgba(4,8,4,' + alpha + ')');
@@ -727,17 +726,19 @@ function drawFog(cx, cy, r, blind) {
   ctx.fill('evenodd');
 }
 
-// Arrow at the edge of the vision circle pointing to my crate when it's out of sight.
+// Arrow at the screen edge pointing to my crate when it's off-screen.
 function drawCrateArrow(me, myPos) {
   var c = state.crates[me.slot];
   if (!c) return;
   var dx = c.x - myPos.x, dy = c.y - myPos.y;
   var d = Math.hypot(dx, dy);
-  var vision = me.effects.blind ? C.BLIND_RADIUS : C.VISION_RADIUS;
-  if (d < vision * 0.9) return;
+  var hw = view.w / 2 / cam.scale, hh = view.h / 2 / cam.scale;
+  if (Math.abs(dx) < hw - 40 && Math.abs(dy) < hh - 40) return;   // crate is on screen
   var a = Math.atan2(dy, dx);
-  var rr = Math.min(vision * cam.scale + 18, Math.min(view.w, view.h) / 2 - 24);
-  var x = view.w / 2 + Math.cos(a) * rr, y = view.h / 2 + Math.sin(a) * rr;
+  // intersect the direction with a rectangle inset from the screen edges
+  var ix = view.w / 2 - 34, iy = view.h / 2 - 34;
+  var k = Math.min(ix / Math.abs(Math.cos(a) || 1e-6), iy / Math.abs(Math.sin(a) || 1e-6));
+  var x = view.w / 2 + Math.cos(a) * k, y = view.h / 2 + Math.sin(a) * k;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(a);
@@ -829,7 +830,7 @@ function drawEffects(me) {
   ctx.font = '600 ' + fs + 'px Fredoka, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   var h = fs + 12, gap = 6;
-  var texts = types.map(function (t) { return C.MUSHROOMS[t].name + ' ' + Math.ceil(me.effects[t] / 1000) + 's'; });
+  var texts = types.map(function (t) { return C.MUSHROOMS[t].name + ': ' + C.MUSHROOMS[t].desc; });
   var widths = texts.map(function (s) { return ctx.measureText(s).width + 30; });
   var total = widths.reduce(function (a, b) { return a + b; }, 0) + gap * (texts.length - 1);
   var x = (view.w - total) / 2, y = view.h - h - 8;
