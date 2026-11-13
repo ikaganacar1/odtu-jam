@@ -91,6 +91,16 @@ Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığ�
 - **Otomatik emote'lar:** Olaylara göre oyuncuların üstünde ara sıra baloncuk çıkar (her olayda değil, rastgele; bir oyuncuda en fazla 5 saniyede bir): kapan 😈, mantarı kapılan 😡, kasadan çalan 🤭, kasası soyulan 😱, kasaya koyan 😎, hediye veren 🎁, hediye alan 🤨, dash ile çarpan 😤, sersemleyen 😵, yeni lider 👑, mantar yağmurunda herkes 😮, kazananlar 🏆.
 - **Vuruş hissiyatı:** ekran sarsıntısı, beyaz parlama, kıvılcım, kanca çizgisi, sersemleyenin başında dönen yıldızlar, dash izi.
 
+## Admin
+
+Adı **ika**, **ika1** veya **ika2** olan oyuncu (büyük/küçük harf fark etmez), lobide çıkan kutuya **admin şifresini** girince admin olur. Varsayılan şifre `mandalina`; sunucuda `ADMIN_PASSWORD` ortam değişkeniyle değiştirilebilir (Docker'da `ADMIN_PASSWORD=... docker compose up -d --build`).
+
+Admin, lobideki oyuncu kartlarındaki butonlarla:
+- **👁️** oyuncuyu izleyiciye alır, **🎮** izleyiciyi tekrar oyuncu yapar,
+- **✖** oyuncuyu lobiden atar (atılanın bağlantısı kesilir; sayfayı yenileyip tekrar girebilir).
+
+Admin adının yanında 🛠️ görünür. Adını admin olmayan bir isimle değiştirirse yetkisi gider. Aynı sekmede sayfa yenilenince giriş otomatik tekrarlanır. Bir bağlantıdan en fazla 10 şifre denemesi yapılabilir.
+
 ## Bağlantı kopması
 
 Oyun sırasında bağlantın koparsa (internet gitti, sayfa yenilendi) **30 saniye** içinde aynı sekmeden geri dönersen oyuna kaldığın yerden devam edersin: aynı takım, aynı kasa, aynı istatistikler. Beklerken karakterin olduğu yerde soluk ve 📶 işaretiyle durur, sırtındaki mantar yere düşer, kasasını savunamaz. 30 saniyede dönmezsen oyundan çıkmış sayılırsın.
@@ -142,7 +152,7 @@ Oyunun dengesi `shared/constants.js` içinden değiştirilir. Önemlileri:
 
 Spawn ayarları bot simülasyonuyla, bir oyunun 2–3 dakika sürmesi hedeflenerek seçildi (botlarla 2–10 oyuncu ve takım modunda medyan ~95–155 sn; gerçek oyuncular daha yavaş olduğu için biraz daha uzun sürer). Oyun çok kısa gelirse `SPAWN_FACTOR` ve `HOT_FACTOR`'u artırın.
 
-> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=10` sayılarını bir artırın.
+> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=14` sayılarını bir artırın.
 
 ## Çalıştırma
 

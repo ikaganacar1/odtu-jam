@@ -154,3 +154,38 @@ test('spectators do not play, need no ready and are passed separately', (t) => {
   assert.deepEqual(started.entries.map(([id]) => id), ['a', 'b']);
   assert.deepEqual(started.spectators, ['c']);
 });
+
+test('only players named like an admin can kick or move others to spectators', (t) => {
+  useClock(t);
+  const events = [];
+  const lobby = new Lobby({ emit: (event, data) => events.push({ event, data }) });
+  lobby.addPlayer({ id: 'admin', emit() {} }, 'İka');
+  lobby.addPlayer({ id: 'a', emit() {} }, 'Ali');
+  lobby.addPlayer({ id: 'b', emit() {} }, 'Banu');
+  assert.equal(C.isAdminName('ika'), true);
+  assert.equal(C.isAdminName(' IKA2 '), true);
+  assert.equal(C.isAdminName('ika3'), false);
+  // an admin name alone isn't enough: the password is required
+  assert.equal(lobby.kick('admin', 'b'), false);
+  assert.equal(lobby.login('admin', 'yanlis', 'mandalina'), false);
+  assert.equal(lobby.login('a', 'mandalina', 'mandalina'), false, 'non-admin names cannot log in');
+  assert.equal(lobby.login('admin', 'mandalina', 'mandalina'), true);
+  // a normal player can't moderate
+  assert.equal(lobby.kick('a', 'b'), false);
+  assert.equal(lobby.adminSetSpectator('a', 'b', true), false);
+  assert.ok(lobby.players.has('b'));
+  // the admin can
+  assert.equal(lobby.adminSetSpectator('admin', 'b', true), true);
+  assert.equal(lobby.players.get('b').spectator, true);
+  assert.equal(lobby.adminSetSpectator('admin', 'b', false), true);
+  assert.equal(lobby.players.get('b').spectator, false);
+  assert.equal(lobby.kick('admin', 'admin'), false, 'cannot kick yourself');
+  assert.equal(lobby.kick('admin', 'b'), true);
+  assert.equal(lobby.players.has('b'), false);
+  const last = events.filter((e) => e.event === 'lobby:update').at(-1).data;
+  assert.equal(last.players.find((p) => p.id === 'admin').admin, true);
+  assert.equal(last.players.find((p) => p.id === 'a').admin, false);
+  // renaming away from an admin name drops the rights
+  lobby.setName('admin', 'Normal');
+  assert.equal(lobby.isAdmin('admin'), false);
+});

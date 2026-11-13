@@ -8,6 +8,8 @@ services:
       - "25566:3000"
     environment:
       - PORT=3000
+      # lobby admin password (admins also need the name ika / ika1 / ika2)
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-mandalina}
     restart: unless-stopped
     logging:
       driver: json-file

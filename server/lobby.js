@@ -21,7 +21,7 @@ class Lobby {
       socket.emit('lobby:full');
       return false;
     }
-    this.players.set(socket.id, { name, ready: false, team: null, spectator: false, token });
+    this.players.set(socket.id, { name, ready: false, team: null, spectator: false, token, admin: false });
     this.cancelCountdown();
     this.broadcast();
     return true;
@@ -37,6 +37,7 @@ class Lobby {
     const player = this.players.get(socketId);
     if (!player) return;
     player.name = name;
+    if (!C.isAdminName(name)) player.admin = false;   // renaming away drops admin rights
     this.broadcast();
   }
 
@@ -55,6 +56,35 @@ class Lobby {
     player.spectator = false;
     this.broadcast();
     this.checkAllReady();
+  }
+
+  // Admin = an admin name (C.ADMIN_NAMES) that has also entered the admin password.
+  isAdmin(socketId) {
+    const player = this.players.get(socketId);
+    return !!player && player.admin && C.isAdminName(player.name);
+  }
+
+  // Grants admin rights if the player has an admin name and the password matches.
+  login(socketId, password, expected) {
+    const player = this.players.get(socketId);
+    if (!player || !C.isAdminName(player.name) || typeof password !== 'string' || password !== expected) return false;
+    player.admin = true;
+    this.broadcast();
+    return true;
+  }
+
+  // Admin: remove a player from the lobby. Returns true if they were removed.
+  kick(adminId, targetId) {
+    if (!this.isAdmin(adminId) || adminId === targetId || !this.players.has(targetId)) return false;
+    this.removePlayer(targetId);
+    return true;
+  }
+
+  // Admin: move a player to / from the spectators.
+  adminSetSpectator(adminId, targetId, spectator) {
+    if (!this.isAdmin(adminId) || !this.players.has(targetId)) return false;
+    this.setSpectator(targetId, spectator);
+    return true;
   }
 
   setSpectator(socketId, spectator) {
@@ -157,7 +187,7 @@ class Lobby {
     const players = [];
     for (const [id, p] of this.players) {
       players.push({
-        id, name: p.name, ready: p.ready, spectator: p.spectator,
+        id, name: p.name, ready: p.ready, spectator: p.spectator, admin: this.isAdmin(id),
         team: p.team, finalTeam: teams.has(id) ? teams.get(id) : null,
       });
     }

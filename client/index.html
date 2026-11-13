@@ -149,6 +149,12 @@
     .teamhead { font-weight: 700; font-size: 14px; }
     .specs { grid-column: 1 / -1; color: var(--muted); font-size: 13px; margin-top: 4px; }
     .chip small { color: var(--muted); font-size: 11px; }
+    .admin-row { margin-top: 8px; }
+    #adminMsg { font-size: 13px; color: var(--accent-2); margin-top: 6px; min-height: 0; }
+    .admin-row .btn { font-size: 16px; padding: 10px 14px; }
+    .chip .adm { display: flex; gap: 4px; margin-left: 2px; }
+    .chip .adm button { font: inherit; font-size: 13px; line-height: 1; border: none; border-radius: 8px; padding: 5px 7px; cursor: pointer; color: #fff; background: rgba(255,255,255,0.12); }
+    .chip .adm button[data-adm-kick] { background: rgba(239,68,68,0.7); }
     .btn:disabled { filter: grayscale(0.8); opacity: 0.7; cursor: default; animation: none; }
 
     /* ---------- result ---------- */
@@ -204,6 +210,11 @@
           <input id="name" maxlength="16" placeholder="Adın" autocomplete="off">
           <button id="readyBtn" class="btn pulse">Hazırım</button>
         </div>
+        <div id="adminRow" class="name-row admin-row hidden">
+          <input id="adminPw" type="password" placeholder="Admin şifresi" autocomplete="off">
+          <button id="adminBtn" class="btn">Admin girişi</button>
+        </div>
+        <div id="adminMsg"></div>
         <div class="section-title"><span>Mod</span></div>
         <div class="modes"><button data-mode="teams">⚔️ Takım</button><button data-mode="ffa">🍄 Herkes tek</button></div>
         <div id="modeHint"></div>
@@ -252,8 +263,8 @@
   </div>
 
   <script src="socket.io/socket.io.js"></script>
-  <script src="shared/constants.js?v=10"></script>
-  <script src="network/socket.js?v=10"></script>
-  <script src="main.js?v=10"></script>
+  <script src="shared/constants.js?v=14"></script>
+  <script src="network/socket.js?v=14"></script>
+  <script src="main.js?v=14"></script>
 </body>
 </html>

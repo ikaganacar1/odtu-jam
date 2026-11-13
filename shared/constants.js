@@ -16,6 +16,10 @@ const CONSTANTS = {
   MIN_PLAYERS: 2,
   MAX_PLAYERS: 10,
   NAME_MAX_LENGTH: 16,
+  // Lobby admins: one of these names (case-insensitive) AND the admin password
+  // (server-side, ADMIN_PASSWORD env, see server/index.js). Admins can kick
+  // players and move them to / from spectators.
+  ADMIN_NAMES: ['ika', 'ika1', 'ika2'],
 
   CRATE_RADIUS: 75,            // interaction radius around crate center
   PLAYER_COLORS: [
@@ -103,6 +107,12 @@ CONSTANTS.mapRadius = function (players) {
 // teams × win − 1, e.g. 13 when 7 wins: a team must hold the majority to win.
 CONSTANTS.teamMushroomCap = function (winCount) {
   return CONSTANTS.TEAMS.length * winCount - 1;
+};
+
+CONSTANTS.isAdminName = function (name) {
+  // Turkish-aware: İka / IKA / ıka all count as "ika"
+  var n = String(name || '').trim().toLocaleLowerCase('tr').replace(/ı/g, 'i');
+  return CONSTANTS.ADMIN_NAMES.indexOf(n) >= 0;
 };
 
 CONSTANTS.teamWinCount = function (teamSize) {
