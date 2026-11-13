@@ -76,6 +76,10 @@ io.on('connection', (socket) => {
     if (game) game.handleInput(socket.id, data || {});
   });
 
+  socket.on('action', () => {
+    if (game) game.handleAction(socket.id);
+  });
+
   socket.on('disconnect', () => {
     console.log('Disconnected:', socket.id);
     if (game) {
