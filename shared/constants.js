@@ -11,6 +11,7 @@ const CONSTANTS = {
   TICK_INTERVAL: 50,           // ms, = 1000 / TICK_RATE
   PLAYER_SPEED: 260,           // world units per second
   PLAYER_RADIUS: 24,
+  ACCEL_TIME: 0.08,            // s: walking speed eases in/out over roughly this long
   GAME_DURATION: 180,          // seconds; if nobody reaches the win count, most mushrooms wins
   START_DELAY: 3,              // lobby countdown seconds once everyone is ready
   MIN_PLAYERS: 2,

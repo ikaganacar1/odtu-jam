@@ -294,7 +294,7 @@ network.on('lobby:full', function () { $('lobbyMsg').textContent = 'Lobi dolu (e
 // ---------------------------------------------------------------- game events
 
 function setState(s, reset) {
-  if (reset) { renderPos = {}; interp = {}; trailClock = {}; lastCarrying = null; particles = []; floaters = []; hooks = []; bubbles = {}; decor = null; }
+  if (reset) { resetFeel(); renderPos = {}; interp = {}; trailClock = {}; lastCarrying = null; particles = []; floaters = []; hooks = []; bubbles = {}; decor = null; }
   if (s.bushes) terrain = { bushes: s.bushes, muds: s.muds || [] };
   var prev = state;
   state = s;
@@ -330,6 +330,7 @@ network.on('game:start', function (s) {
   setState(s, true);
   setMode('playing');
   addShake(10);
+  showBigText('BAŞLA!');
 });
 network.on('game:rejoin', function (s) {
   wasSpectator = false;
@@ -350,6 +351,7 @@ network.on('game:state', function (s) {
 network.on('game:event', function (e) {
   var me = network.id;
   var t = performance.now();
+  feelEvent(e);
   if (e.kind === 'hit') {
     flashUntil[e.target] = t + 140;
     burst(e.x, e.y, '#fde047', 12, 260);
@@ -372,8 +374,7 @@ network.on('game:event', function (e) {
     if ((e.members || []).indexOf(me) >= 0) addShake(14);
     else if (e.by === me) addShake(7);
   } else if (e.kind === 'deposit') {
-    var crate = state && state.crates[e.toSide];
-    if (crate) burst(crate.x, crate.y, C.MUSHROOMS[e.type].color, 16, 240);
+    var crate = state && state.crates[e.toSide];   // burst + "+1" play when the flying mushroom lands (feel.js)
     var win = state ? state.winCount : C.WIN_COUNT;
     if (e.own) {
       toast('📦 ' + coloredName(e.name, e.slot) + ' kasaya koydu (' + e.count + '/' + win + ')');
@@ -438,7 +439,9 @@ network.on('game:end', function (r) {
     }).join('');
   (r.winnerIds || []).forEach(function (id) { emote(id, '🏆', 1, true); });
   addShake(iWon ? 18 : 10);
-  setTimeout(function () { setMode('result'); }, 900);   // let the final shake play
+  // a win gets a slow-motion zoom on the winning crate first (feel.js)
+  var moment = r.reason === 'win' && startWinMoment(r);
+  setTimeout(function () { setMode('result'); }, moment ? 2600 : 900);
   clearTimeout(backTimer);
   backTimer = setTimeout(backToLobby, 20000);
 });
@@ -668,17 +671,25 @@ function frame(t) {
     }
   }
   if (particles.length > MAX_PARTICLES) particles.splice(0, particles.length - MAX_PARTICLES);
-  updateJuice(dt);
+  updateJuice(dt * slowmo);
+  updateFeel(t, dt * slowmo);
+  frameDt = dt;
 
   var me = state.players[network.id];
   var myPos = me ? renderPos[network.id] : null;
   var playing = mode === 'playing' && me;
 
-  // camera: follow me; spectators see the whole map
-  if (playing || (mode === 'result' && myPos)) {
-    cam.scale = view.h / C.CAMERA_VIEW_HEIGHT;
-    cam.x = myPos.x;
-    cam.y = myPos.y;
+  // camera: follow me (with lead / punch / rush zoom, feel.js); after a win
+  // glide to the winning crate; spectators see the whole map
+  var camRot = 0;
+  if (winFocus) {
+    winCamera(dt);
+  } else if (playing || (mode === 'result' && myPos)) {
+    var fc = feelCamera(me, myPos, t, dt);
+    cam.scale = fc.scale;
+    cam.x = fc.x;
+    cam.y = fc.y;
+    camRot = fc.rot;
   } else {
     cam.scale = Math.min(view.w, view.h) / (state.mapRadius * 2.1);
     cam.x = 0;
@@ -696,14 +707,18 @@ function frame(t) {
 
   ctx.save();
   ctx.translate(view.w / 2 + sx, view.h / 2 + sy);
+  if (camRot) ctx.rotate(camRot);
   ctx.scale(cam.scale, cam.scale);
   ctx.translate(-cam.x, -cam.y);
 
   drawMap(t);
-  drawCrates();
+  drawDecals();
+  drawCrates(t);
   drawGroundMushrooms(t, blind ? myPos : null);
   drawHooks();
+  drawAfterimages();
   drawPlayers(t, blind ? myPos : null, viewer);
+  drawFlyers(t);
   drawBushes(viewer);
   drawParticles();
   drawBubbles(t, viewer);
@@ -712,6 +727,7 @@ function frame(t) {
   ctx.restore();
 
   if (blind) drawFog(view.w / 2 + sx, view.h / 2 + sy, C.BLIND_RADIUS * cam.scale);
+  drawScreenFx(me, t, !!playing);
   if (playing) {
     drawCrateArrow(me, myPos);
     drawLeaderArrow(me, myPos);
@@ -733,7 +749,8 @@ function updateJuice(dt) {
     q.life -= dt;
     if (q.life <= 0) { particles.splice(i, 1); continue; }
     q.x += q.vx * dt; q.y += q.vy * dt;
-    q.vx *= 0.9; q.vy *= 0.9;
+    if (q.gravity) { q.vy += q.gravity * dt; q.vx *= 0.98; }
+    else { q.vx *= 0.9; q.vy *= 0.9; }
   }
   for (var j = floaters.length - 1; j >= 0; j--) {
     floaters[j].life -= dt;
@@ -843,7 +860,7 @@ function drawBushes(viewer) {
   }
 }
 
-function drawCrates() {
+function drawCrates(t) {
   var lead = leaderSide(state);
   for (var i = 0; i < state.crates.length; i++) {
     var c = state.crates[i];
@@ -862,6 +879,14 @@ function drawCrates() {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.lineDashOffset = 0;
+    drawLeaderGlow(c, t);
+
+    // box + stored mushrooms squash when a mushroom lands in / leaves the crate
+    var bs = crateScale(c.side, t);
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.scale(bs, 2 - bs);
+    ctx.translate(-c.x, -c.y);
 
     // wooden box
     var s = 64;
@@ -905,6 +930,8 @@ function drawCrates() {
     var iconY = win <= 7 ? c.y - 30 : c.y - 82;
     if (c.defended) emojiText('🛡️', c.x + 44, iconY, 26);
     if (lead === c.side) emojiText('👑', c.x - 44, iconY, 26);
+
+    ctx.restore();
 
     var label = c.name + (mine && state.mode !== 'teams' ? ' (sen)' : '') + '  ' + c.mushrooms.length + '/' + win;
     outlinedText(label, c.x, c.y + C.CRATE_RADIUS + 26, worldFont(12, 20), '#fff');
@@ -981,11 +1008,12 @@ function drawPlayers(t, from, viewer) {
 
     if (ghost && !isMe && (!viewer || viewer.side !== p.side)) {
       // invisible — only the carried mushroom floats around
-      if (p.carrying) drawMushroom(pos.x, pos.y - R - 8, 34, C.MUSHROOMS[p.carrying].color, 0.85);
+      if (p.carrying && !flyingTo[id]) drawMushroom(pos.x, pos.y - R - 8, 34, C.MUSHROOMS[p.carrying].color, 0.85);
       continue;
     }
 
-    ctx.globalAlpha = ghost ? 0.35 : p.away ? 0.4 : 1;
+    // ghost: I see myself as a shimmering see-through figure
+    ctx.globalAlpha = ghost ? 0.3 + 0.18 * Math.sin(t / 90) : p.away ? 0.4 : 1;
 
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath();
@@ -1045,7 +1073,7 @@ function drawPlayers(t, from, viewer) {
       }
     }
 
-    if (p.carrying) drawMushroom(pos.x, pos.y - R - 8, 34, C.MUSHROOMS[p.carrying].color);
+    if (p.carrying && !flyingTo[id]) drawMushroom(pos.x, pos.y - R - 8, 34, C.MUSHROOMS[p.carrying].color);
 
     // tackle progress pips over the victim
     if (hitsOn[id]) {
@@ -1097,7 +1125,13 @@ function drawParticles() {
     var q = particles[i];
     ctx.globalAlpha = Math.max(0, q.life / q.max);
     ctx.fillStyle = q.color;
-    ctx.beginPath(); ctx.arc(q.x, q.y, q.size, 0, Math.PI * 2); ctx.fill();
+    if (q.rect) {
+      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.spin * q.life * 3);
+      ctx.fillRect(-q.size, -q.size * 0.5, q.size * 2, q.size);
+      ctx.restore();
+    } else {
+      ctx.beginPath(); ctx.arc(q.x, q.y, q.size, 0, Math.PI * 2); ctx.fill();
+    }
   }
   ctx.globalAlpha = 1;
   for (var j = 0; j < floaters.length; j++) {
@@ -1254,7 +1288,9 @@ function drawScoreboard(me) {
   ctx.fill();
   for (var i = 0; i < rows.length; i++) {
     var c = rows[i];
-    var y = y0 + 5 + rowH * i + rowH / 2;
+    // rows slide to their new rank; a changed count bumps (feel.js)
+    var anim = scoreRowAnim(c.side, i, c.mushrooms.length, rowH, frameDt);
+    var y = y0 + 5 + anim.y + rowH / 2;
     var active = c.members.some(function (id) { return !!state.players[id]; });
     var carrier = state.mode !== 'teams' && state.players[c.members[0]] && state.players[c.members[0]].carrying;
     ctx.globalAlpha = active ? 1 : 0.45;
@@ -1269,7 +1305,17 @@ function drawScoreboard(me) {
     ctx.textAlign = 'left';
     ctx.fillText(texts[i], x0 + 24, y + 1);
     ctx.textAlign = 'right';
-    ctx.fillText(c.mushrooms.length + '/' + state.winCount, x0 + panelW - 22, y + 1);
+    if (anim.bump > 0.02) {
+      ctx.save();
+      var cx = x0 + panelW - 22;
+      ctx.translate(cx, y + 1);
+      ctx.scale(1 + anim.bump * 0.6, 1 + anim.bump * 0.6);
+      ctx.fillStyle = anim.bump > 0.3 ? '#fde047' : '#fff';
+      ctx.fillText(c.mushrooms.length + '/' + state.winCount, 0, 0);
+      ctx.restore();
+    } else {
+      ctx.fillText(c.mushrooms.length + '/' + state.winCount, x0 + panelW - 22, y + 1);
+    }
     if (carrier) {
       ctx.fillStyle = C.MUSHROOMS[carrier].color;
       ctx.beginPath(); ctx.arc(x0 + panelW - 11, y, 4.5, 0, Math.PI * 2); ctx.fill();

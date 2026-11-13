@@ -63,6 +63,7 @@ class Game {
         x: crate.x + Math.cos(k * 2.4) * off * (k ? 1 : 0),
         y: crate.y + Math.sin(k * 2.4) * off * (k ? 1 : 0),
         angle: 0, facing: Math.PI / 2, moving: false,
+        vx: 0, vy: 0,           // walking velocity (eased toward the input direction)
         carrying: null,         // mushroom type or null
         lastActionAt: 0,
         tackle: null,           // { target, hits, at } while hitting a carrier
@@ -167,19 +168,31 @@ class Game {
         p.x += Math.cos(p.dashAngle) * C.DASH_SPEED * dt;
         p.y += Math.sin(p.dashAngle) * C.DASH_SPEED * dt;
         if (!p.dashHit) this.checkDashHit(id, p, now, ox, oy);
-      } else if (p.moving && now >= p.stunUntil) {
-        // The carried mushroom's side effect lasts exactly as long as you carry it.
-        const fx = p.carrying;
-        let angle = p.angle;
-        let speed = C.PLAYER_SPEED;
-        if (fx === 'reverse') angle += Math.PI;
-        if (fx === 'dizzy') angle += Math.sin(now / 180) * 1.3;
-        if (fx === 'speed') speed *= C.SPEED_MULT;
-        if (fx === 'slow') speed *= C.SLOW_MULT;
-        if (this.muds.some((m) => dist(p.x, p.y, m.x, m.y) < m.r)) speed *= C.MUD_MULT;
-        p.facing = angle;
-        p.x += Math.cos(angle) * speed * dt;
-        p.y += Math.sin(angle) * speed * dt;
+      } else if (now < p.stunUntil) {
+        p.vx = p.vy = 0;                // stunned: frozen in place
+      } else {
+        let tvx = 0, tvy = 0;
+        if (p.moving) {
+          // The carried mushroom's side effect lasts exactly as long as you carry it.
+          const fx = p.carrying;
+          let angle = p.angle;
+          let speed = C.PLAYER_SPEED;
+          if (fx === 'reverse') angle += Math.PI;
+          if (fx === 'dizzy') angle += Math.sin(now / 180) * 1.3;
+          if (fx === 'speed') speed *= C.SPEED_MULT;
+          if (fx === 'slow') speed *= C.SLOW_MULT;
+          if (this.muds.some((m) => dist(p.x, p.y, m.x, m.y) < m.r)) speed *= C.MUD_MULT;
+          p.facing = angle;
+          tvx = Math.cos(angle) * speed;
+          tvy = Math.sin(angle) * speed;
+        }
+        // short acceleration / deceleration curve (~ACCEL_TIME) instead of instant speed
+        const k = Math.min(1, dt / C.ACCEL_TIME);
+        p.vx += (tvx - p.vx) * k;
+        p.vy += (tvy - p.vy) * k;
+        if (Math.abs(p.vx) < 1 && Math.abs(p.vy) < 1 && !p.moving) p.vx = p.vy = 0;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
       }
       const d = Math.hypot(p.x, p.y);
       if (d > limit) {
@@ -344,6 +357,7 @@ class Game {
     }
     if (best) {
       this.mushrooms.delete(best.id);
+      this.emitEvent({ kind: 'pickup', by: socketId, type: best.type, x: Math.round(best.x), y: Math.round(best.y) });
       this.take(p, best.type);
       st.pickups++;
       return;
