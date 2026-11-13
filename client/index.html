@@ -175,6 +175,26 @@
     .chip .adm button[data-adm-kick] { background: rgba(239,68,68,0.7); }
     .btn:disabled { filter: grayscale(0.8); opacity: 0.7; cursor: default; animation: none; }
 
+    .btn-secondary { font-size: 16px; padding: 10px 16px; color: var(--text); background: rgba(255,255,255,0.1); box-shadow: 0 3px 0 rgba(0,0,0,0.35); }
+    #inviteBtn { width: 100%; margin-top: 12px; }
+    .invite-panel { max-width: 360px; width: 100%; margin: auto; text-align: center; display: grid; gap: 12px; justify-items: center; }
+    .invite-info { display: grid; gap: 10px; justify-items: center; }
+    /* landscape phones: QR on the left, text + buttons on the right */
+    @media (max-height: 520px) {
+      .invite-panel { max-width: 600px; grid-template-columns: auto 1fr; align-items: center; text-align: left; }
+      .invite-info { justify-items: start; }
+      .invite-actions { justify-content: flex-start; }
+      #inviteQr svg { width: min(62vh, 220px); }
+    }
+    .invite-panel h2 { font-size: 24px; }
+    .invite-panel .sub { color: var(--muted); font-size: 14px; }
+    #inviteQr { background: #fff; padding: 10px; border-radius: 12px; line-height: 0; }
+    #inviteQr svg { width: 220px; height: auto; display: block; }
+    #inviteUrl { font-size: 15px; word-break: break-all; color: var(--accent-2); user-select: text; -webkit-user-select: text; }
+    #inviteWarn { font-size: 12px; color: #fca5a5; }
+    #inviteWarn:empty { display: none; }
+    .invite-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
     /* ---------- result ---------- */
     #result .panel { max-width: 640px; width: 100%; text-align: center; margin: auto; }
     #resultTitle { font-size: 34px; margin-bottom: 4px; }
@@ -247,6 +267,7 @@
         <div class="section-title"><span>Oyuncular</span><span id="playerCount"></span></div>
         <div id="players"></div>
         <div id="lobbyMsg"></div>
+        <button id="inviteBtn" class="btn btn-secondary">Arkadaşını davet et</button>
       </div>
       <div class="panel">
         <div class="section-title" style="margin-top:0"><span>Nasıl oynanır</span></div>
@@ -266,6 +287,23 @@
 
   <div id="countdown" class="hidden"></div>
 
+  <div id="invite" class="screen overlay hidden">
+    <div class="panel invite-panel">
+      <div id="inviteQr"></div>
+      <div class="invite-info">
+        <h2>Arkadaşını davet et</h2>
+        <p class="sub">Telefonun kamerasıyla okut ya da adresi gönder.</p>
+        <div id="inviteUrl"></div>
+        <div id="inviteWarn"></div>
+        <div class="invite-actions">
+          <button id="inviteCopy" class="btn btn-secondary">Kopyala</button>
+          <button id="inviteShare" class="btn btn-secondary hidden">Paylaş</button>
+          <button id="inviteClose" class="btn">Kapat</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="result" class="screen overlay hidden">
     <div class="panel">
       <h2 id="resultTitle"></h2>
@@ -283,9 +321,10 @@
   </div>
 
   <script src="socket.io/socket.io.js"></script>
-  <script src="shared/constants.js?v=20"></script>
-  <script src="network/socket.js?v=20"></script>
-  <script src="main.js?v=20"></script>
-  <script src="feel.js?v=20"></script>
+  <script src="shared/constants.js?v=22"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="network/socket.js?v=22"></script>
+  <script src="main.js?v=22"></script>
+  <script src="feel.js?v=22"></script>
 </body>
 </html>

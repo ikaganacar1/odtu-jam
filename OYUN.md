@@ -98,6 +98,10 @@ Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığ�
 - **Titreşim (Android):** Seni ilgilendiren olaylarda telefon kısa titrer: mantar alma, kasaya koyma, sana vurulması (2/3'te daha güçlü), mantarının kapılması, kasanın soyulması, dash ile çarpma/çarpılma, mantar yağmuru, oyun başlangıcı ve bitişi. iPhone'da Safari titreşimi desteklemediği için olmaz.
 - **Büyük anlar:** Oyun başında ekranda büyük bir "BAŞLA!". Kazanınca ağır çekim, kamera kazanan kasaya zoom yapar, konfeti patlar ve "KAZANDIN!" yazar.
 
+## Arkadaşını davet et
+
+Lobideki **Arkadaşını davet et** butonu oyunun adresini QR kod ve link olarak gösterir. Telefonla QR okutan direkt oyuna girer. **Kopyala** adresi panoya alır, telefonda **Paylaş** ile WhatsApp vb. üzerinden gönderilebilir. Adres sayfanın açıldığı adresten otomatik alınır (ör. `http://213.14.151.79:25566/`).
+
 ## Admin
 
 Adı **ika**, **ika1** veya **ika2** olan oyuncu (büyük/küçük harf fark etmez), lobide çıkan kutuya **admin şifresini** girince admin olur. Varsayılan şifre `mandalina`; sunucuda `ADMIN_PASSWORD` ortam değişkeniyle değiştirilebilir (Docker'da `ADMIN_PASSWORD=... docker compose up -d --build`).
@@ -191,7 +195,7 @@ Oyunun dengesi `shared/constants.js` içinden değiştirilir. Önemlileri:
 
 Spawn ayarları bot simülasyonuyla, bir oyunun 2–3 dakika sürmesi hedeflenerek seçildi (botlarla 2–10 oyuncu ve takım modunda medyan ~95–155 sn; gerçek oyuncular daha yavaş olduğu için biraz daha uzun sürer). Oyun çok kısa gelirse `SPAWN_FACTOR` ve `HOT_FACTOR`'u artırın.
 
-> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=20` sayılarını bir artırın.
+> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=22` sayılarını bir artırın.
 
 ## Çalıştırma
 

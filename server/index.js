@@ -38,6 +38,8 @@ app.use((req, res, next) => {
 
 app.use(BASE, express.static(path.join(__dirname, '..', 'client')));
 app.use(BASE + '/shared', express.static(path.join(__dirname, '..', 'shared')));
+// QR code generator for the lobby's invite dialog (npm: qrcode-generator, MIT)
+app.get(BASE + '/vendor/qrcode.js', (req, res) => res.sendFile(require.resolve('qrcode-generator/qrcode.js')));
 
 const lobby = new Lobby(io);
 let game = null;
