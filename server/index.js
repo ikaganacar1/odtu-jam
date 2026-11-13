@@ -118,7 +118,7 @@ io.on('connection', (socket) => {
 
   socket.on('action', (data) => {
     if (data !== undefined && (!isPayload(data) || !game || data.roundId !== game.roundId)) return;
-    if (game) game.handleAction(socket.id);
+    if (game) game.handleAction(socket.id, data && data.inputSeq);
   });
 
   socket.on('dash', (data) => {

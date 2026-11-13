@@ -74,10 +74,10 @@ class Game {
         lastActionAt: 0,
         tackle: null,           // { target, hits, at } while hitting a carrier
         stunUntil: 0,
-        dashUntil: 0, dashAngle: 0, dashReadyAt: 0, dashHit: false,
+        dashStartedAt: 0, dashUntil: 0, dashAngle: 0, dashReadyAt: 0, dashHit: false,
         inBush: false,
         inputSeq: 0, receivedInputSeq: 0, inputQueue: [], inputBudget: 0,
-        predicting: false, intent: null,
+        predicting: false, intent: null, pendingAction: null,
       });
       const s = { name, slot, side };
       for (const key of STAT_KEYS) s[key] = 0;
@@ -144,6 +144,7 @@ class Game {
 
   tick(dt, now) {
     if (this.ended) return;
+    if (this.endsAt && now >= this.endsAt) { this.endGame('timeout'); return; }
     if (this.isRush(now) && !this.rushAnnounced) {
       this.rushAnnounced = true;
       this.emitEvent({ kind: 'rush' });
@@ -172,6 +173,7 @@ class Game {
     if (this.ended) return;
 
     for (const [id, p] of this.players) {
+      if (p.pendingAction && now - p.pendingAction.at > 500) p.pendingAction = null;
       // tackle counter decays one hit at a time
       if (p.tackle && now - p.tackle.at >= C.TACKLE_DECAY) {
         p.tackle.hits--;
@@ -180,7 +182,8 @@ class Game {
       }
 
       const ox = p.x, oy = p.y;
-      const dashing = now < p.dashUntil;
+      const dashDt = Movement.dash(p, now - dt * 1000, now, this);
+      if (dashDt && !p.dashHit) this.checkDashHit(id, p, now, ox, oy);
       if (p.predicting) {
         // Movement time is granted by the server clock, never by message count.
         p.inputBudget = Math.min(0.1, p.inputBudget + dt);
@@ -191,29 +194,36 @@ class Game {
           p.angle = command.angle; p.moving = command.moving;
           p.inputSeq = command.seq;
           p.inputBudget -= Movement.STEP_MS / 1000;
-          if (!dashing) Movement.step(p, command, Movement.STEP_MS / 1000,
+          if (!dashDt) Movement.step(p, command, Movement.STEP_MS / 1000,
             now - (count - i - 1) * Movement.STEP_MS, this);
+          if (p.pendingAction && p.inputSeq >= p.pendingAction.seq) {
+            p.pendingAction = null;
+            this.handleAction(id);
+            if (this.ended) return;
+          }
         }
       }
-      if (!p.predicting || dashing) Movement.step(p, p, dt, now, this);
-      if (dashing && !p.dashHit) this.checkDashHit(id, p, now, ox, oy);
+      if (!p.predicting || dashDt) Movement.step(p, p, Math.max(0, dt - dashDt), now, this);
       this.stats.get(id).distance += Math.hypot(p.x - ox, p.y - oy);
       p.inBush = this.bushes.some((b) => dist(p.x, p.y, b.x, b.y) < b.r);
     }
 
-    if (now >= this.endsAt) {
-      this.endGame('timeout');
-      return;
-    }
     this.broadcastState(now);
   }
 
   // Swept check along this tick's dash segment (ox,oy) → (p.x,p.y): one tick of
   // dash moves farther than the hit radius, so an endpoint check could tunnel.
   checkDashHit(id, p, now, ox, oy) {
+    let target = null, first = Infinity;
     for (const [oid, o] of this.players) {
       if (oid === id || !this.isEnemy(p, o) || now < o.stunUntil) continue;
-      if (segmentDist(ox, oy, p.x, p.y, o.x, o.y) > C.PLAYER_RADIUS * 2 + 6) continue;
+      const entry = segmentHit(ox, oy, p.x, p.y, o.x, o.y, C.PLAYER_RADIUS * 2 + 6);
+      if (entry < first) { first = entry; target = [oid, o]; }
+    }
+    if (target) {
+      const [oid, o] = target;
+      p.x = ox + (p.x - ox) * first;
+      p.y = oy + (p.y - oy) * first;
       this.stun(o, now + C.DASH_STUN);
       p.dashHit = true;
       p.dashUntil = now;            // stop on impact
@@ -313,17 +323,23 @@ class Game {
   take(p, type) {
     p.carrying = type;
     p.tackle = null;
+    p.dashUntil = 0;
   }
 
   // Single action button. Carrying: deposit into the crate you're standing
   // in (yours or someone else's) or drop on the ground. Empty-handed: pick up
   // from the ground, hit a nearby enemy carrier (TACKLE_HITS hits snatch it),
   // or steal from an enemy crate that nobody is defending.
-  handleAction(socketId) {
+  handleAction(socketId, inputSeq) {
     const p = this.players.get(socketId);
     if (!p || this.ended) return;
     const now = Date.now();
+    if (this.endsAt && now >= this.endsAt) { this.endGame('timeout'); return; }
     if (now - p.lastActionAt < C.ACTION_COOLDOWN || now < p.stunUntil) return;
+    if (inputSeq !== undefined) {
+      if (!Number.isSafeInteger(inputSeq) || inputSeq < 0 || inputSeq > p.receivedInputSeq || p.pendingAction) return;
+      if (inputSeq > p.inputSeq) { p.pendingAction = { seq: inputSeq, at: now }; return; }
+    }
     p.lastActionAt = now;
     const st = this.stats.get(socketId);
 
@@ -350,6 +366,7 @@ class Game {
     let best = null;
     let bestDist = C.PLAYER_RADIUS + C.PICKUP_RANGE;
     for (const m of this.mushrooms.values()) {
+      if (this.cfg.rotTime > 0 && now - m.born >= this.cfg.rotTime * 1000) continue;
       const d = dist(p.x, p.y, m.x, m.y);
       if (d <= bestDist) { best = m; bestDist = d; }
     }
@@ -421,9 +438,13 @@ class Game {
     const p = this.players.get(socketId);
     if (!p || this.ended) return;
     const now = Date.now();
+    if (this.endsAt && now >= this.endsAt) { this.endGame('timeout'); return; }
     if (p.carrying || now < p.stunUntil || now < p.dashReadyAt) return;
     const intent = p.predicting && p.intent ? p.intent : p;
     p.dashAngle = intent.moving ? intent.angle : p.facing;
+    p.facing = p.dashAngle;
+    p.dashStartedAt = now;
+    p.vx = p.vy = 0;
     p.dashUntil = now + C.DASH_TIME;
     p.dashReadyAt = now + this.cfg.dashCooldown * 1000;
     p.dashHit = false;
@@ -464,6 +485,7 @@ class Game {
       }
       // Bound memory after a long stalled connection. Dropped movement is not simulated.
       while (p.inputQueue.length > 120) p.inputSeq = p.inputQueue.shift().seq;
+      if (p.pendingAction && p.pendingAction.seq <= p.inputSeq) p.pendingAction = null;
       return;
     }
     if (p.predicting) return;
@@ -484,7 +506,7 @@ class Game {
         x: p.x, y: p.y,
         angle: p.angle, moving: p.moving,
         inputSeq: p.inputSeq, facing: p.facing, vx: p.vx, vy: p.vy,
-        stunUntil: p.stunUntil, dashUntil: p.dashUntil, dashAngle: p.dashAngle,
+        stunUntil: p.stunUntil, dashStartedAt: p.dashStartedAt, dashUntil: p.dashUntil, dashAngle: p.dashAngle,
         carrying: p.carrying,
         effects: p.carrying ? { [p.carrying]: true } : {},   // active while carried
         tackle: p.tackle ? { target: p.tackle.target, hits: p.tackle.hits } : null,
@@ -572,7 +594,7 @@ class Game {
       p.awayUntil = Date.now() + C.RECONNECT_WINDOW * 1000;
       p.moving = false;
       p.vx = p.vy = 0;
-      p.inputQueue = []; p.inputBudget = 0; p.intent = null;
+      p.inputQueue = []; p.inputBudget = 0; p.intent = null; p.pendingAction = null;
       p.tackle = null;
       p.dashUntil = 0;
       this.emitEvent({ kind: 'away', name: p.name, slot: p.slot, seconds: C.RECONNECT_WINDOW });
@@ -584,7 +606,7 @@ class Game {
   // The socket id of a disconnected player waiting for this token, or null.
   findAway(token) {
     if (!token || this.ended) return null;
-    for (const [id, p] of this.players) if (p.awayUntil && p.token === token) return id;
+    for (const [id, p] of this.players) if (p.awayUntil > Date.now() && p.token === token) return id;
     return null;
   }
 
@@ -642,12 +664,18 @@ function randomType() {
   return MUSHROOM_TYPES[Math.floor(Math.random() * MUSHROOM_TYPES.length)];
 }
 
-// Distance from point (px,py) to the segment (ax,ay)-(bx,by).
-function segmentDist(ax, ay, bx, by, px, py) {
+// First contact along a segment with a player's hit circle, or Infinity.
+function segmentHit(ax, ay, bx, by, px, py, radius) {
   const dx = bx - ax, dy = by - ay;
   const len2 = dx * dx + dy * dy;
-  const t = len2 ? clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0, 1) : 0;
-  return dist(ax + dx * t, ay + dy * t, px, py);
+  const x = px - ax, y = py - ay;
+  if (x * x + y * y <= radius * radius) return 0;
+  if (!len2) return Infinity;
+  const dot = x * dx + y * dy;
+  const discriminant = dot * dot - len2 * (x * x + y * y - radius * radius);
+  if (discriminant < 0) return Infinity;
+  const t = (dot - Math.sqrt(discriminant)) / len2;
+  return t >= 0 && t <= 1 ? t : Infinity;
 }
 
 function dist(x1, y1, x2, y2) {

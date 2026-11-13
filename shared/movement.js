@@ -3,11 +3,20 @@ var MOVEMENT = (function () {
   var C = typeof module !== 'undefined' && module.exports ? require('./constants') : CONSTANTS;
   var STEP_MS = 1000 / 60;
 
+  function dash(p, from, to, world) {
+    var start = Math.max(from, p.dashStartedAt || from);
+    var end = Math.min(to, p.dashUntil || 0);
+    if (end <= start) return 0;
+    var dt = Math.max(0, end - start) / 1000;
+    p.x += Math.cos(p.dashAngle || 0) * C.DASH_SPEED * dt;
+    p.y += Math.sin(p.dashAngle || 0) * C.DASH_SPEED * dt;
+    clampPosition(p, world);
+    return dt;
+  }
+
   function step(p, input, dt, now, world) {
-    if (now < p.dashUntil) {
-      p.x += Math.cos(p.dashAngle) * C.DASH_SPEED * dt;
-      p.y += Math.sin(p.dashAngle) * C.DASH_SPEED * dt;
-    } else if (now < p.stunUntil) {
+    if (dt <= 0) return p;
+    if (now < p.stunUntil) {
       p.vx = p.vy = 0;
     } else {
       var tvx = 0, tvy = 0;
@@ -30,13 +39,17 @@ var MOVEMENT = (function () {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
     }
-    var limit = world.mapRadius - C.PLAYER_RADIUS;
-    var d = Math.hypot(p.x, p.y);
-    if (d > limit) { p.x *= limit / d; p.y *= limit / d; }
+    clampPosition(p, world);
     return p;
   }
 
-  return { STEP_MS: STEP_MS, step: step };
+  function clampPosition(p, world) {
+    var limit = world.mapRadius - C.PLAYER_RADIUS;
+    var d = Math.hypot(p.x, p.y);
+    if (d > limit) { p.x *= limit / d; p.y *= limit / d; }
+  }
+
+  return { STEP_MS: STEP_MS, step: step, dash: dash };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = MOVEMENT;

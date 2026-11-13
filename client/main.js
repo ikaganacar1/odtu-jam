@@ -644,7 +644,7 @@ $('backBtn').addEventListener('click', backToLobby);
 function doAction() {
   if (mode !== 'playing' || roundEnded || !network.socket.connected) return;
   sendMovement(true);
-  network.emit('action', motion.roundId ? { roundId: motion.roundId } : undefined);
+  network.emit('action', motion.roundId ? { roundId: motion.roundId, inputSeq: motion.seq } : undefined);
   actionBtn.pressedUntil = performance.now() + 150;
 }
 
@@ -762,7 +762,22 @@ function leaderSide(s) {
   return tie ? null : best;
 }
 
-// Can `me` see player `o`? Enemies hiding in a bush are invisible unless close.
+function playerView(id) {
+  return motion.renderPlayers[id] || state.players[id];
+}
+
+// Use the same visibility rule for a player's body and their visual trails.
+function playerFxVisible(id) {
+  if (!state || !state.players[id]) return false;
+  var p = playerView(id), pos = renderPos[id] || p;
+  var me = mode === 'playing' ? state.players[network.id] : null;
+  var myPos = renderPos[network.id] || me;
+  if (me && id !== network.id && me.side !== p.side && p.bush && dist(myPos, pos) > C.BUSH_REVEAL) return false;
+  if (me && me.effects.blind && id !== network.id && !canSee(myPos, pos.x, pos.y)) return false;
+  return !p.effects.ghost || id === network.id || !!(me && me.side === p.side);
+}
+
+// Enemies hiding in a bush are invisible unless close.
 function isHidden(me, id, o) {
   if (!me || id === network.id || me.side === o.side) return false;
   if (o.bush && dist(me, o) > C.BUSH_REVEAL) return true;
@@ -857,7 +872,7 @@ function frame(t) {
   // position over one tick: constant speed between 20 Hz snapshots (also during
   // a dash), instead of an exponential chase that snapped in steps.
   for (var id in state.players) {
-    var p = state.players[id];
+    var p = playerView(id);
     var r = renderPos[id] || (renderPos[id] = { x: p.x, y: p.y });
     var it = interp[id];
     if (!motion.roundId && it) {
@@ -865,11 +880,11 @@ function frame(t) {
       r.x = it.fx + (it.tx - it.fx) * a;
       r.y = it.fy + (it.ty - it.fy) * a;
     }
-    if (p.dashing) {
+    if (p.dashing && playerFxVisible(id)) {
       trailClock[id] = (trailClock[id] || 0) + dt;
       if (trailClock[id] >= 0.03) {           // fixed rate, independent of refresh rate
         trailClock[id] = 0;
-        particles.push({ x: r.x, y: r.y, vx: 0, vy: 0, life: 0.25, max: 0.25, color: hexA(playerColor(p), 0.6), size: C.PLAYER_RADIUS * 0.8 });
+        particles.push({ owner: id, x: r.x, y: r.y, vx: 0, vy: 0, life: 0.25, max: 0.25, color: hexA(playerColor(p), 0.6), size: C.PLAYER_RADIUS * 0.8 });
       }
     }
   }
@@ -906,7 +921,7 @@ function frame(t) {
   // Only the Kör (blind) mushroom limits sight; otherwise the follow camera
   // itself is what limits how much of the big map you see.
   var blind = !!(playing && me.effects.blind);
-  var viewer = playing ? me : null;
+  var viewer = playing ? Object.assign({}, me, myPos) : null;
 
   ctx.save();
   ctx.translate(view.w / 2 + sx, view.h / 2 + sy);
@@ -925,7 +940,7 @@ function frame(t) {
   drawBushes(viewer);
   drawParticles();
   drawBubbles(t, viewer);
-  var hint = playing ? actionHint(me) : null;
+  var hint = playing ? actionHint(viewer) : null;
   if (hint && !isTouch) drawWorldHint(hint, me);
   ctx.restore();
 
@@ -1174,7 +1189,7 @@ function drawHooks() {
     var h = hooks[i];
     var a = renderPos[h.from] || { x: h.fx, y: h.fy };
     var b = renderPos[h.to];
-    if (!b) continue;
+    if (!b || !playerFxVisible(h.from) || !playerFxVisible(h.to)) continue;
     ctx.globalAlpha = Math.min(1, h.life * 5);
     ctx.strokeStyle = '#e7e5e4';
     ctx.lineWidth = 4;
@@ -1200,7 +1215,7 @@ function drawHooks() {
 function drawPlayers(t, from, viewer) {
   var hitsOn = {};
   for (var hid in state.players) {
-    var tk = state.players[hid].tackle;
+    var tk = playerView(hid).tackle;
     if (tk) hitsOn[tk.target] = Math.max(hitsOn[tk.target] || 0, tk.hits);
   }
   var lead = leaderSide(state);
@@ -1208,7 +1223,7 @@ function drawPlayers(t, from, viewer) {
   var ids = Object.keys(state.players).sort(function (a, b) { return renderPos[a].y - renderPos[b].y; });
   for (var i = 0; i < ids.length; i++) {
     var id = ids[i];
-    var p = state.players[id];
+    var p = playerView(id);
     var pos = renderPos[id];
     var isMe = id === network.id;
     if (!isMe && !canSee(from, pos.x, pos.y)) continue;
@@ -1309,7 +1324,7 @@ function drawBubbles(t, viewer) {
   for (var id in bubbles) {
     var b = bubbles[id];
     if (t > b.until) { delete bubbles[id]; continue; }
-    var p = state.players[id], pos = renderPos[id];
+    var p = playerView(id), pos = renderPos[id];
     if (!p || !pos) continue;
     if (isHidden(viewer, id, { side: p.side, bush: p.bush, x: pos.x, y: pos.y })) continue;
     if (p.effects.ghost && id !== network.id && (!viewer || viewer.side !== p.side)) continue;
@@ -1335,6 +1350,7 @@ function drawBubbles(t, viewer) {
 function drawParticles() {
   for (var i = 0; i < particles.length; i++) {
     var q = particles[i];
+    if (q.owner && !playerFxVisible(q.owner)) continue;
     ctx.globalAlpha = Math.max(0, q.life / q.max);
     ctx.fillStyle = q.color;
     if (q.rect) {
