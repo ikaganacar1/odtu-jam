@@ -9,6 +9,10 @@ const Game = require('./game');
 
 // Optional sub-path deployment, e.g. APP_BASE_PATH=/mygame behind a reverse proxy
 const BASE = process.env.APP_BASE_PATH || '';
+// Lobby admin password (admins also need an admin name, see C.ADMIN_NAMES).
+// Override on the server with ADMIN_PASSWORD=... in the environment.
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'mandalina';
+const ADMIN_MAX_ATTEMPTS = 10;
 const PORT = process.env.PORT || 3000;
 
 const app = express();
@@ -122,6 +126,29 @@ io.on('connection', (socket) => {
   socket.on('spectate:set', (data) => {
     if (!isPayload(data) || typeof data.spectator !== 'boolean') return;
     if (!game) lobby.setSpectator(socket.id, data.spectator);
+  });
+
+  socket.on('admin:login', (data) => {
+    if (!isPayload(data) || typeof data.password !== 'string' || data.password.length > 64) return;
+    socket.data.adminAttempts = (socket.data.adminAttempts || 0) + 1;
+    if (socket.data.adminAttempts > ADMIN_MAX_ATTEMPTS) return socket.emit('admin:login', { ok: false, locked: true });
+    socket.emit('admin:login', { ok: lobby.login(socket.id, data.password, ADMIN_PASSWORD) });
+  });
+
+  // Admin-only lobby moderation (admin name + password, see admin:login)
+  socket.on('admin:kick', (data) => {
+    if (!isPayload(data) || typeof data.id !== 'string' || game) return;
+    if (!lobby.kick(socket.id, data.id)) return;
+    const target = io.sockets.sockets.get(data.id);
+    if (target) {
+      target.emit('lobby:kicked');
+      target.disconnect(true);
+    }
+  });
+
+  socket.on('admin:spectate', (data) => {
+    if (!isPayload(data) || typeof data.id !== 'string' || typeof data.spectator !== 'boolean' || game) return;
+    lobby.adminSetSpectator(socket.id, data.id, data.spectator);
   });
 
   socket.on('mode:set', (data) => {

@@ -158,7 +158,38 @@ var token = (function () {
 
 function join() {
   network.emit('join', { name: $('name').value || savedName(), token: token });
+  // re-login after a reload / reconnect if this tab already logged in as admin
+  var pw = null;
+  try { pw = sessionStorage.getItem('adminpw'); } catch (e) {}
+  if (pw && C.isAdminName($('name').value || savedName())) network.emit('admin:login', { password: pw });
 }
+
+// ---- admin login (admin name + password; the server checks the password)
+var amAdminNow = false;
+function updateAdminRow() {
+  $('adminRow').classList.toggle('hidden', amAdminNow || !C.isAdminName($('name').value));
+  if (!amAdminNow && !C.isAdminName($('name').value)) $('adminMsg').textContent = '';
+}
+$('name').addEventListener('input', updateAdminRow);
+$('adminBtn').addEventListener('click', function () {
+  var pw = $('adminPw').value;
+  if (!pw) return;
+  $('adminPw').dataset.pending = pw;
+  network.emit('admin:login', { password: pw });
+});
+$('adminPw').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('adminBtn').click(); });
+network.on('admin:login', function (r) {
+  if (r.ok) {
+    var pw = $('adminPw').dataset.pending;
+    if (pw) { try { sessionStorage.setItem('adminpw', pw); } catch (e) {} }
+    $('adminPw').value = '';
+    $('adminMsg').textContent = '🛠️ Adminsin: oyuncu kartlarındaki 👁️ ile izleyiciye alabilir, ✖ ile lobiden atabilirsin.';
+  } else {
+    try { sessionStorage.removeItem('adminpw'); } catch (e) {}
+    $('adminMsg').textContent = r.locked ? 'Çok fazla yanlış deneme. Sayfayı yenile.' : 'Admin şifresi yanlış.';
+  }
+});
+updateAdminRow();
 
 network.connect().then(function () {
   join();
@@ -184,6 +215,9 @@ network.on('lobby:update', function (data) {
     btn.classList.toggle('active', v === myPick);
     btn.classList.toggle('hidden', lobbyMode !== 'teams' && (v === '0' || v === '1'));
   });
+  var amAdmin = !!(me && me.admin);
+  amAdminNow = amAdmin;
+  updateAdminRow();
   var players = data.players.filter(function (p) { return !p.spectator; });
   var specs = data.players.filter(function (p) { return p.spectator; });
   $('playerCount').textContent = players.length + ' / ' + C.MAX_PLAYERS;
@@ -191,9 +225,16 @@ network.on('lobby:update', function (data) {
     var initial = escapeHtml((p.name || '?').trim().charAt(0).toUpperCase());
     return '<div class="chip' + (p.ready ? ' ready' : '') + (p.id === network.id ? ' me' : '') + '">' +
       '<span class="avatar" style="background:' + color + '">' + initial + '</span>' +
-      '<span class="nm">' + escapeHtml(p.name) + (p.id === network.id ? ' (sen)' : '') +
+      '<span class="nm">' + (p.admin ? '🛠️ ' : '') + escapeHtml(p.name) + (p.id === network.id ? ' (sen)' : '') +
       (lobbyMode === 'teams' && p.team === null && !p.spectator ? ' <small>(oto)</small>' : '') + '</span>' +
-      '<span class="st">' + (p.spectator ? '👁️' : p.ready ? '✅' : '⏳') + '</span></div>';
+      '<span class="st">' + (p.spectator ? '👁️' : p.ready ? '✅' : '⏳') + '</span>' + adminTools(p) + '</div>';
+  }
+  // admin-only buttons on other players' chips: move to/from spectators, kick
+  function adminTools(p) {
+    if (!amAdmin || p.id === network.id) return '';
+    return '<span class="adm">' +
+      '<button data-adm-spec="' + p.id + '" data-val="' + (!p.spectator) + '" title="' + (p.spectator ? 'Oyuncu yap' : 'İzleyiciye al') + '">' + (p.spectator ? '🎮' : '👁️') + '</button>' +
+      '<button data-adm-kick="' + p.id + '" title="Lobiden at">✖</button></span>';
   }
   var html = '';
   if (lobbyMode === 'teams') {
@@ -210,7 +251,11 @@ network.on('lobby:update', function (data) {
       html += '<div class="chip empty"><span class="avatar" style="background:#333"></span><span class="nm">Bekleniyor…</span></div>';
     }
   }
-  if (specs.length) html += '<div class="specs">👁️ İzleyiciler: ' + specs.map(function (p) { return escapeHtml(p.name); }).join(', ') + '</div>';
+  if (specs.length) {
+    html += amAdmin
+      ? '<div class="specs">👁️ İzleyiciler</div>' + specs.map(function (p) { return chip(p, '#555'); }).join('')
+      : '<div class="specs">👁️ İzleyiciler: ' + specs.map(function (p) { return escapeHtml(p.name); }).join(', ') + '</div>';
+  }
   $('players').innerHTML = html;
   $('modeHint').textContent = lobbyMode === 'teams'
     ? 'Kırmızı ve Mavi takım, ortak kasa. Takımını seç ya da "Otomatik" bırak.'
@@ -226,6 +271,23 @@ network.on('lobby:countdown', function (d) {
   } else {
     el.classList.add('hidden');
   }
+});
+$('players').addEventListener('click', function (e) {
+  var b = e.target.closest('button');
+  if (!b) return;
+  if (b.hasAttribute('data-adm-kick')) {
+    var name = b.closest('.chip').querySelector('.nm').textContent;
+    if (confirm(name + ' lobiden atılsın mı?')) network.emit('admin:kick', { id: b.getAttribute('data-adm-kick') });
+  } else if (b.hasAttribute('data-adm-spec')) {
+    network.emit('admin:spectate', { id: b.getAttribute('data-adm-spec'), spectator: b.getAttribute('data-val') === 'true' });
+  }
+});
+var kicked = false;
+network.on('lobby:kicked', function () {
+  kicked = true;
+  $('lobbyMsg').textContent = 'Bir admin seni lobiden attı. Tekrar girmek için sayfayı yenile.';
+  $('readyBtn').disabled = true;
+  $('players').innerHTML = '';
 });
 network.on('lobby:full', function () { $('lobbyMsg').textContent = 'Lobi dolu (en fazla ' + C.MAX_PLAYERS + ' kişi).'; });
 

@@ -9,6 +9,10 @@ class NetworkManager {
     var base = window.location.pathname.split('/').slice(0, -1).filter(Boolean);
     var socketPath = (base.length ? '/' + base[0] : '') + '/socket.io';
     this.socket = io({ path: socketPath, transports: ['websocket', 'polling'] });
+    // attach handlers registered with on() before the socket existed
+    for (const [event, callbacks] of this.listeners) {
+      for (const cb of callbacks) this.socket.on(event, cb);
+    }
     return new Promise((resolve, reject) => {
       this.socket.on('connect', () => {
         console.log('Connected:', this.socket.id);
@@ -24,8 +28,11 @@ class NetworkManager {
   on(event, callback) {
     if (this.socket) {
       this.socket.on(event, callback);
+    } else {
+      // remember it; connect() attaches it once the socket exists
+      if (!this.listeners.has(event)) this.listeners.set(event, []);
+      this.listeners.get(event).push(callback);
     }
-    this.listeners.set(event, callback);
   }
 
   emit(event, data) {
