@@ -6,10 +6,10 @@ const useClock = require('../test-support/clock');
 
 // Two-player (or four-player teams) game with a controllable clock and the
 // players placed by hand so each mechanic can be checked in isolation.
-function setup(t, { players = 2, mode = 'ffa' } = {}) {
+function setup(t, { players = 2, mode = 'ffa', tokens = false } = {}) {
   const clock = useClock(t, { date: true });
   const events = [];
-  const entries = Array.from({ length: players }, (_, i) => ['p' + i, { name: 'P' + i }]);
+  const entries = Array.from({ length: players }, (_, i) => ['p' + i, { name: 'P' + i, token: tokens ? 'token-p' + i : undefined }]);
   const game = new Game({ emit: (event, data) => events.push({ event, data }) }, entries, () => {}, { mode });
   game.bushes = [];
   game.muds = [];
@@ -112,8 +112,8 @@ test('team mode shares a crate, skips teammates and needs the team win count', (
   assert.ok(Array.isArray(end.data.stats) && end.data.stats.length === 4);
 });
 
-test('team mode falls back to free-for-all with too few players', (t) => {
-  const { game } = setup(t, { players: 2, mode: 'teams' });
+test('team mode falls back to free-for-all with a single player', (t) => {
+  const { game } = setup(t, { players: 1, mode: 'teams' });
   assert.equal(game.mode, 'ffa');
 });
 
@@ -150,4 +150,83 @@ test('terrain is sent with the start state but not in every tick', (t) => {
   const tick = events.find((e) => e.event === 'game:state').data;
   assert.equal(tick.bushes, undefined);
   assert.equal(tick.muds, undefined);
+});
+
+test('a snatch stuns the victim for SNATCH_STUN (1.5 s)', (t) => {
+  const { p, place, press } = setup(t);
+  place('p0', 0, 0);
+  place('p1', 50, 0);
+  p('p1').carrying = 'speed';
+  press('p0'); press('p0'); press('p0');
+  assert.equal(C.SNATCH_STUN, 1500);
+  assert.equal(p('p1').stunUntil - Date.now(), C.SNATCH_STUN);
+});
+
+test('a dash knocks the target back, much farther if they were defending their crate', (t) => {
+  const { game, clock, p, place } = setup(t);
+  // in the open
+  place('p0', -200, 0);
+  place('p1', -100, 0);
+  game.handleInput('p0', { angle: 0, moving: true });
+  game.handleDash('p0');
+  clock.tick(C.TICK_INTERVAL * 2);
+  const openPush = p('p1').x - -100;
+  assert.ok(openPush >= C.DASH_KNOCKBACK * 0.9, 'pushed along the dash: ' + openPush);
+  // defending own crate
+  const crate = game.crates[1];
+  const ang = Math.atan2(-crate.y, -crate.x);              // dash from the center side toward the crate
+  p('p1').stunUntil = 0;
+  p('p0').dashReadyAt = 0;
+  place('p1', crate.x, crate.y);
+  place('p0', crate.x - Math.cos(ang + Math.PI) * -100, crate.y - Math.sin(ang + Math.PI) * -100);
+  game.handleInput('p0', { angle: Math.atan2(crate.y - p('p0').y, crate.x - p('p0').x), moving: true });
+  game.handleDash('p0');
+  clock.tick(C.TICK_INTERVAL * 2);
+  const moved = Math.hypot(p('p1').x - crate.x, p('p1').y - crate.y);
+  assert.ok(moved > C.CRATE_RADIUS, 'defender knocked out of the crate zone: ' + moved);
+});
+
+test('ramming a carrier counts as one hit, so two presses snatch', (t) => {
+  const { game, clock, p, place, press } = setup(t);
+  place('p0', 0, 0);
+  place('p1', 100, 0);
+  p('p1').carrying = 'slow';
+  game.handleInput('p0', { angle: 0, moving: true });
+  game.handleDash('p0');
+  clock.tick(C.TICK_INTERVAL * 2);
+  game.handleInput('p0', { angle: 0, moving: false });
+  assert.equal(p('p0').tackle.hits, C.DASH_TACKLE_HITS);
+  place('p0', p('p1').x - 60, p('p1').y);                   // walk back into range
+  press('p0');
+  assert.equal(p('p0').carrying, null);
+  press('p0');
+  assert.equal(p('p0').carrying, 'slow');
+});
+
+test('a dropped player keeps their spot and can rejoin with their token', (t) => {
+  const { game, events, clock, p } = setup(t, { tokens: true });
+  game.crates[p('p0').side].mushrooms.push('speed');
+  p('p0').carrying = 'blind';
+  game.handleDisconnect('p0');
+  assert.ok(game.players.has('p0'));
+  assert.equal(p('p0').carrying, null, 'carried mushroom dropped');
+  clock.tick(5000);
+  assert.equal(game.ended, false);
+  assert.equal(game.rejoin('wrong-token', 'x'), false);
+  assert.equal(game.rejoin('token-p0', 'p0-new'), true);
+  assert.ok(game.players.has('p0-new') && !game.players.has('p0'));
+  assert.equal(game.players.get('p0-new').awayUntil, 0);
+  assert.ok(game.crates[game.players.get('p0-new').side].members.includes('p0-new'));
+  assert.ok(game.stats.has('p0-new'));
+  assert.ok(events.some((e) => e.event === 'game:event' && e.data.kind === 'back'));
+});
+
+test('a dropped player who never comes back is removed after the window', (t) => {
+  const { game, events, clock } = setup(t, { tokens: true });
+  game.handleDisconnect('p1');
+  clock.tick(C.RECONNECT_WINDOW * 1000 - 1000);
+  assert.equal(game.ended, false);
+  clock.tick(2000);
+  assert.equal(game.ended, true);
+  assert.equal(events.find((e) => e.event === 'game:end').data.reason, 'abandoned');
 });

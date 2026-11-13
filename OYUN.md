@@ -8,12 +8,14 @@ Haritada çıkan mantarları toplayıp **kendi kasana** taşı. Kasasında ilk *
 
 ## Modlar
 
-Lobide herkes modu değiştirebilir:
+Lobide herkes modu değiştirebilir. **Varsayılan mod Takım.**
 
 | Mod | Nasıl |
 | --- | --- |
+| ⚔️ **Takım** (varsayılan) | Kırmızı ve Mavi takım, her takımın **ortak bir kasası** var. Lobide takımını seçersin: **Kırmızı**, **Mavi** ya da **Otomatik** (otomatik olanlar az kişili takıma geçer). İki takımda da en az 1 kişi olmalı. Kazanmak için gereken mantar takım büyüklüğüne göre artar: 1'erli takımda 5, 2'şerli 7, 3'erli 9, 5'erli 13. Takım arkadaşına vuramaz, dash ile sersemletemez, kasasından çalamazsın. |
 | 🍄 **Herkes tek** | Her oyuncunun kendi kasası var. 2–10 kişi. |
-| ⚔️ **Takım** | Kırmızı ve Mavi takım, her takımın **ortak bir kasası** var. Oyuncular lobi sırasına göre dönüşümlü dağıtılır. En az 4 kişi. Kazanmak için gereken mantar takım büyüklüğüne göre artar: 2'şerli takımda 7, 3'erli 9, 5'erli 13. Takım arkadaşına vuramaz, dash ile sersemletemez, kasasından çalamazsın. |
+
+**İzleyici:** Lobide **👁️ İzle**'ye basan oynamaz; hazır olması gerekmez, oyun başlayınca haritanın tamamını izler. Takım butonlarından birine basınca tekrar oyuncu olur.
 
 ## Harita
 
@@ -35,8 +37,10 @@ Lobide herkes modu değiştirebilir:
 6. **Mantar taşıyan birine 3 kez vurarak** mantarını kapabilirsin (sırtın boşken ve yakınındayken):
    - Her vuruşta kancayla onu **kendine doğru çekersin**.
    - Vurmayı bırakırsan sayaç **her saniye 1 düşer** (2 → 1 → 0).
-   - Mantarı kapılan oyuncu bir an **sersemler**; hemen geri kapamaz.
-7. **Dash:** Sırtın boşken kısa bir atılma yapabilirsin (2.5 sn bekleme süresi). Atılırken bir rakibe çarparsan o **sersemler** (1.3 sn hareket edemez, tuşa basamaz). Mantar taşırken dash atılamaz.
+   - Mantarı kapılan oyuncu **1.5 sn sersemler**; hemen geri kapamaz.
+7. **Dash:** Sırtın boşken kısa bir atılma yapabilirsin (2.5 sn bekleme süresi). Mantar taşırken dash atılamaz. Atılırken bir rakibe çarparsan:
+   - O **sersemler** (1.3 sn hareket edemez, tuşa basamaz) ve dash yönünde **geri itilir**. Kendi kasasını savunuyorsa çok daha uzağa itilir, kasasının dışına uçar.
+   - O mantar taşıyorsa çarpma **1 vuruş sayılır**: mantarı kapmak için 2 kez daha vurman yeter.
 8. **Her mantarın bir yan etkisi vardır ve mantarı taşıdığın sürece devam eder.** Bıraktığın, kasaya koyduğun ya da elinden kapıldığı anda biter.
 9. Kasasında yeterli mantar olan (veya takımın kasası dolan) anında kazanır, başkası koymuş olsa bile.
 
@@ -65,7 +69,7 @@ Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığ�
 
 | | Telefon | Klavye |
 | --- | --- | --- |
-| Hareket | Ekranın sol tarafında parmağını sürükle (sanal joystick) | WASD / ok tuşları |
+| Hareket | Ekranın **sol alt çeyreğine** dokun: joystick dokunduğun yerde açılır ve orada sabit kalır, parmağını sürükleyerek yön verirsin | WASD / ok tuşları |
 | Aksiyon | Sağdaki büyük yuvarlak tuş | Boşluk / E |
 | Dash | Aksiyon tuşunun altındaki mavi tuş (dolum halkası bekleme süresini gösterir) | Shift / Q |
 
@@ -84,8 +88,12 @@ Etki mantarı sırtına aldığın anda başlar, mantar sırtından ayrıldığ�
 - **Sol üstte skor tablosu:** kasa sayısına göre sıralı; lider 👑 ile gösterilir.
 - **Üstte süre.** Mantar yağmurunda kırmızıya döner.
 - **Lider ikonu:** En çok mantarı olan oyuncunun/takımın adının ve kasasının yanında 👑. Rakip bir kasa kazanmaya 1 mantar uzaktaysa ekranın kenarında sarı bir 👑 oku onu gösterir.
-- **Otomatik emote'lar:** Olaylara göre oyuncuların üstünde baloncuk çıkar: vurulan 😣, kapan 😈, mantarı kapılan 😡, kasadan çalan 🤭, kasası soyulan 😱, kasaya koyan 😎, hediye veren 🎁, hediye alan 🤨, dash ile çarpan 😤, sersemleyen 😵, yeni lider 👑, mantar yağmurunda herkes 😮, kazananlar 🏆.
+- **Otomatik emote'lar:** Olaylara göre oyuncuların üstünde ara sıra baloncuk çıkar (her olayda değil, rastgele; bir oyuncuda en fazla 5 saniyede bir): kapan 😈, mantarı kapılan 😡, kasadan çalan 🤭, kasası soyulan 😱, kasaya koyan 😎, hediye veren 🎁, hediye alan 🤨, dash ile çarpan 😤, sersemleyen 😵, yeni lider 👑, mantar yağmurunda herkes 😮, kazananlar 🏆.
 - **Vuruş hissiyatı:** ekran sarsıntısı, beyaz parlama, kıvılcım, kanca çizgisi, sersemleyenin başında dönen yıldızlar, dash izi.
+
+## Bağlantı kopması
+
+Oyun sırasında bağlantın koparsa (internet gitti, sayfa yenilendi) **30 saniye** içinde aynı sekmeden geri dönersen oyuna kaldığın yerden devam edersin: aynı takım, aynı kasa, aynı istatistikler. Beklerken karakterin olduğu yerde soluk ve 📶 işaretiyle durur, sırtındaki mantar yere düşer, kasasını savunamaz. 30 saniyede dönmezsen oyundan çıkmış sayılırsın.
 
 ## Oyun sonu
 
@@ -120,8 +128,11 @@ Oyunun dengesi `shared/constants.js` içinden değiştirilir. Önemlileri:
 | `MAP_RADIUS_BASE` / `MAP_RADIUS_PER_PLAYER` | 650 / 95 | Harita yarıçapı (2 kişi: 840, 10 kişi: 1600) |
 | `TACKLE_HITS` / `TACKLE_RANGE` / `TACKLE_DECAY` | 3 / 80 / 1000 | Kapma için vuruş sayısı, menzil, sayacın 1 düşme süresi (ms) |
 | `HOOK_PULL` | 45 | Her vuruşta kancayla çekme mesafesi |
-| `SNATCH_STUN` | 800 | Mantarı kapılanın sersemleme süresi (ms) |
+| `SNATCH_STUN` | 1500 | Mantarı kapılanın sersemleme süresi (ms) |
 | `DASH_SPEED` / `DASH_TIME` / `DASH_COOLDOWN` / `DASH_STUN` | 1300 / 180 / 2500 / 1300 | Dash hızı, süresi, bekleme süresi, çarptığın kişinin sersemleme süresi |
+| `DASH_KNOCKBACK` / `DASH_KNOCKBACK_DEFENDER` | 90 / 220 | Dash ile çarpılanın itilme mesafesi; kasasını savunuyorsa |
+| `DASH_TACKLE_HITS` | 1 | Mantar taşıyana dash ile çarpmanın kaç vuruş saydığı |
+| `RECONNECT_WINDOW` | 30 | Bağlantısı kopanın geri dönebileceği süre (sn) |
 | `BUSH_COUNT_PER_1000R` / `BUSH_REVEAL` | 6 / 110 | Çalı sayısı, çalıdakini görebileceğin mesafe |
 | `MUD_COUNT_PER_1000R` / `MUD_MULT` | 3 / 0.5 | Çamur sayısı, çamurda hız çarpanı |
 | `HOT_RADIUS` / `HOT_FACTOR` / `HOT_MAX` | 190 / 36 / 2 | Merkez alan boyutu; spawn aralığı = 36 / √oyuncu sn; içinde en fazla mantar |
@@ -130,7 +141,7 @@ Oyunun dengesi `shared/constants.js` içinden değiştirilir. Önemlileri:
 
 Spawn ayarları bot simülasyonuyla, bir oyunun 2–3 dakika sürmesi hedeflenerek seçildi (botlarla 2–10 oyuncu ve takım modunda medyan ~95–155 sn; gerçek oyuncular daha yavaş olduğu için biraz daha uzun sürer). Oyun çok kısa gelirse `SPAWN_FACTOR` ve `HOT_FACTOR`'u artırın.
 
-> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=8` sayılarını bir artırın.
+> Not: `shared/` ve `client/` dosyaları tarayıcıda uzun süre önbellekte tutulur. Bu dosyalarda değişiklik yaptıktan sonra `client/index.html` içindeki `?v=9` sayılarını bir artırın.
 
 ## Çalıştırma
 
@@ -146,5 +157,4 @@ Sonra tarayıcıda `http://localhost:3000` adresini aç. Aynı Wi-Fi'deki telefo
 
 - Tarayıcıda 4 oyuncuyla (takım modu) test edildi; 10 kişilik oyun sadece bot simülasyonunda denendi.
 - Gerçek telefonda dokunmatik kontroller, dash tuşu, tam ekran ve sarsıntı hissi test edilmedi.
-- Bağlantısı kopan oyuncu oyuna geri dönemez, oyundan çıkmış sayılır.
 - Ses yok.

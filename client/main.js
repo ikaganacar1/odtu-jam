@@ -118,12 +118,23 @@ $('name').addEventListener('change', function () {
 $('name').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
 
 var ready = false;
+var amSpectator = false;
 function setReadyButton() {
-  $('readyBtn').textContent = ready ? 'Bekle' : 'Hazırım';
-  $('readyBtn').classList.toggle('on', ready);
-  $('readyBtn').classList.toggle('pulse', !ready);
+  $('readyBtn').textContent = amSpectator ? 'İzliyorsun' : ready ? 'Bekle' : 'Hazırım';
+  $('readyBtn').classList.toggle('on', ready && !amSpectator);
+  $('readyBtn').classList.toggle('pulse', !ready && !amSpectator);
+  $('readyBtn').disabled = amSpectator;
 }
+// team picker: data-team = "0" | "1" | "auto" | "spec"
+Array.prototype.forEach.call(document.querySelectorAll('[data-team]'), function (btn) {
+  btn.addEventListener('click', function () {
+    var v = btn.getAttribute('data-team');
+    if (v === 'spec') network.emit('spectate:set', { spectator: true });
+    else network.emit('team:set', { team: v === 'auto' ? null : Number(v) });
+  });
+});
 $('readyBtn').addEventListener('click', function () {
+  if (amSpectator) return;
   ready = !ready;
   setReadyButton();
   network.emit('ready', { ready: ready });
@@ -132,14 +143,30 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-mode]'), function 
   btn.addEventListener('click', function () { network.emit('mode:set', { mode: btn.getAttribute('data-mode') }); });
 });
 
+// Persistent id so a dropped player (page reload, network blip) gets their
+// spot back in a running round.
+var token = (function () {
+  var t = null;
+  // sessionStorage: survives a reload of this tab but isn't shared between tabs
+  try { t = sessionStorage.getItem('pid'); } catch (e) {}
+  if (!t || !/^[A-Za-z0-9_-]{8,64}$/.test(t)) {
+    t = (Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 24);
+    try { sessionStorage.setItem('pid', t); } catch (e) {}
+  }
+  return t;
+})();
+
 function join() {
-  network.emit('join', { name: $('name').value || savedName() });
+  network.emit('join', { name: $('name').value || savedName(), token: token });
 }
 
 network.connect().then(function () {
   join();
   // server restarted / connection dropped: rejoin the lobby
-  network.socket.io.on('reconnect', function () { state = null; setMode('lobby'); join(); });
+  network.socket.io.on('reconnect', function () {
+    if (mode === 'playing') toast('📶 Yeniden bağlanılıyor…');
+    state = null; setMode('lobby'); join();
+  });
 });
 
 network.on('lobby:update', function (data) {
@@ -149,25 +176,47 @@ network.on('lobby:update', function (data) {
     btn.classList.toggle('active', btn.getAttribute('data-mode') === lobbyMode);
   });
   var me = data.players.filter(function (p) { return p.id === network.id; })[0];
-  if (me) { ready = me.ready; setReadyButton(); $('lobbyMsg').textContent = ''; }
-  $('playerCount').textContent = data.players.length + ' / ' + C.MAX_PLAYERS;
-  var html = data.players.map(function (p, i) {
-    var team = lobbyMode === 'teams' ? C.TEAMS[i % C.TEAMS.length] : null;
-    var color = team ? team.color : (C.PLAYER_COLORS[i] || '#888');
+  if (me) { ready = me.ready; amSpectator = me.spectator; setReadyButton(); $('lobbyMsg').textContent = ''; }
+  // my team picker state
+  var myPick = !me ? null : me.spectator ? 'spec' : me.team === null ? 'auto' : String(me.team);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-team]'), function (btn) {
+    var v = btn.getAttribute('data-team');
+    btn.classList.toggle('active', v === myPick);
+    btn.classList.toggle('hidden', lobbyMode !== 'teams' && (v === '0' || v === '1'));
+  });
+  var players = data.players.filter(function (p) { return !p.spectator; });
+  var specs = data.players.filter(function (p) { return p.spectator; });
+  $('playerCount').textContent = players.length + ' / ' + C.MAX_PLAYERS;
+  function chip(p, color) {
     var initial = escapeHtml((p.name || '?').trim().charAt(0).toUpperCase());
     return '<div class="chip' + (p.ready ? ' ready' : '') + (p.id === network.id ? ' me' : '') + '">' +
       '<span class="avatar" style="background:' + color + '">' + initial + '</span>' +
-      '<span class="nm">' + escapeHtml(p.name) + (p.id === network.id ? ' (sen)' : '') + '</span>' +
-      '<span class="st">' + (p.ready ? '✅' : '⏳') + '</span></div>';
-  }).join('');
-  for (var k = data.players.length; k < Math.max(minPlayers, Math.min(data.players.length + 1, C.MAX_PLAYERS)); k++) {
-    html += '<div class="chip empty"><span class="avatar" style="background:#333"></span><span class="nm">Bekleniyor…</span></div>';
+      '<span class="nm">' + escapeHtml(p.name) + (p.id === network.id ? ' (sen)' : '') +
+      (lobbyMode === 'teams' && p.team === null && !p.spectator ? ' <small>(oto)</small>' : '') + '</span>' +
+      '<span class="st">' + (p.spectator ? '👁️' : p.ready ? '✅' : '⏳') + '</span></div>';
   }
+  var html = '';
+  if (lobbyMode === 'teams') {
+    for (var tIdx = 0; tIdx < C.TEAMS.length; tIdx++) {
+      var team = C.TEAMS[tIdx];
+      var members = players.filter(function (p) { return p.finalTeam === tIdx; });
+      html += '<div class="teamcol"><div class="teamhead" style="color:' + team.color + '">' + team.name + ' (' + members.length + ')</div>' +
+        members.map(function (p) { return chip(p, team.color); }).join('') + '</div>';
+    }
+    html = '<div class="teams">' + html + '</div>';
+  } else {
+    html = players.map(function (p, i) { return chip(p, C.PLAYER_COLORS[i] || '#888'); }).join('');
+    for (var k = players.length; k < Math.max(minPlayers, Math.min(players.length + 1, C.MAX_PLAYERS)); k++) {
+      html += '<div class="chip empty"><span class="avatar" style="background:#333"></span><span class="nm">Bekleniyor…</span></div>';
+    }
+  }
+  if (specs.length) html += '<div class="specs">👁️ İzleyiciler: ' + specs.map(function (p) { return escapeHtml(p.name); }).join(', ') + '</div>';
   $('players').innerHTML = html;
   $('modeHint').textContent = lobbyMode === 'teams'
-    ? 'Kırmızı ve Mavi takım, ortak kasa. Takımlar sırayla dağıtılır. En az ' + minPlayers + ' kişi.'
+    ? 'Kırmızı ve Mavi takım, ortak kasa. Takımını seç ya da "Otomatik" bırak.'
     : 'Herkes kendi kasası için oynar.';
-  if (data.players.length < minPlayers) $('lobbyMsg').textContent = 'En az ' + minPlayers + ' oyuncu gerekli. Herkes hazır olunca başlar.';
+  if (data.blocker === 'players') $('lobbyMsg').textContent = 'En az ' + minPlayers + ' oyuncu gerekli. Herkes hazır olunca başlar.';
+  else if (data.blocker === 'teams') $('lobbyMsg').textContent = 'İki takımda da en az 1 oyuncu olmalı.';
 });
 network.on('lobby:countdown', function (d) {
   var el = $('countdown');
@@ -208,7 +257,7 @@ function setState(s, reset) {
     var a = leaderSide(prev), b = leaderSide(s);
     if (b !== null && b !== a) {
       var crate = s.crates[b];
-      crate.members.forEach(function (id) { emote(id, '👑'); });
+      crate.members.forEach(function (id) { emote(id, '👑', 0.7); });
     }
   }
 }
@@ -219,6 +268,13 @@ network.on('game:start', function (s) {
   setState(s, true);
   setMode('playing');
   addShake(10);
+});
+network.on('game:rejoin', function (s) {
+  wasSpectator = false;
+  $('countdown').classList.add('hidden');
+  setState(s, true);
+  setMode('playing');
+  toast('📶 Oyuna geri döndün!');
 });
 network.on('game:spectate', function (s) {
   wasSpectator = true;
@@ -237,21 +293,20 @@ network.on('game:event', function (e) {
     burst(e.x, e.y, '#fde047', 12, 260);
     hooks.push({ from: e.by, to: e.target, fx: e.fx, fy: e.fy, life: 0.28 });
     floaters.push({ x: e.x, y: e.y - 50, text: e.hits + '/' + C.TACKLE_HITS, life: 0.8, color: '#fde047' });
-    emote(e.target, '😣');
     if (e.target === me) addShake(11);
     else if (e.by === me) addShake(7);
   } else if (e.kind === 'snatch') {
     var tp = state && state.players[e.target];
     if (tp) { burst(tp.x, tp.y, '#fde047', 26, 380); flashUntil[e.target] = t + 220; }
     toast('🥊 ' + coloredName(e.name, e.slot) + ', ' + coloredName(e.targetName, e.targetSlot) + ' adlı oyuncunun mantarını kaptı!');
-    emote(e.by, '😈');
-    emote(e.target, '😡');
+    emote(e.by, '😈', 0.5);
+    emote(e.target, '😡', 0.5);
     if (e.target === me) addShake(20);
     else if (e.by === me) addShake(14);
   } else if (e.kind === 'steal') {
     toast('🫳 ' + coloredName(e.name, e.slot) + ', ' + sideName(e.fromSide, e.fromName) + ' kasasından çaldı!');
-    emote(e.by, '🤭');
-    (e.members || []).forEach(function (id) { emote(id, '😱'); });
+    emote(e.by, '🤭', 0.4);
+    (e.members || []).forEach(function (id) { emote(id, '😱', 0.4); });
     if ((e.members || []).indexOf(me) >= 0) addShake(14);
     else if (e.by === me) addShake(7);
   } else if (e.kind === 'deposit') {
@@ -260,27 +315,33 @@ network.on('game:event', function (e) {
     var win = state ? state.winCount : C.WIN_COUNT;
     if (e.own) {
       toast('📦 ' + coloredName(e.name, e.slot) + ' kasaya koydu (' + e.count + '/' + win + ')');
-      emote(e.by, '😎');
+      emote(e.by, '😎', 0.25);
     } else {
       toast('🎁 ' + coloredName(e.name, e.slot) + ', ' + sideName(e.toSide, e.toName) + ' kasasına mantar koydu (' + e.count + '/' + win + ')');
-      emote(e.by, '🎁');
-      if (crate) crate.members.forEach(function (id) { emote(id, '🤨'); });
+      emote(e.by, '🎁', 0.6);
+      if (crate) crate.members.forEach(function (id) { emote(id, '🤨', 0.4); });
     }
     if (e.by === me) addShake(6);
     else if (crate && crate.members.indexOf(me) >= 0) addShake(5);
   } else if (e.kind === 'dashHit') {
     burst(e.x, e.y, '#f8fafc', 22, 420);
     flashUntil[e.target] = t + 200;
-    emote(e.by, '😤');
-    emote(e.target, '😵');
-    if (e.target === me) addShake(18);
+    emote(e.by, '😤', 0.35);
+    emote(e.target, '😵', 0.5);
+    if (e.hits) floaters.push({ x: e.x, y: e.y - 50, text: e.hits + '/' + C.TACKLE_HITS, life: 0.8, color: '#fde047' });
+    if (e.defending) burst(e.x, e.y, '#fde047', 14, 300);
+    if (e.target === me) addShake(e.defending ? 20 : 18);
     else if (e.by === me) addShake(12);
   } else if (e.kind === 'rush') {
     toast('🌧️ <b>Mantar yağmuru!</b> Son ' + C.RUSH_SECONDS + ' saniye, mantarlar iki kat hızlı çıkıyor');
     addShake(8);
-    if (state) Object.keys(state.players).forEach(function (id) { emote(id, '😮'); });
+    if (state) Object.keys(state.players).forEach(function (id) { emote(id, '😮', 0.25); });
   } else if (e.kind === 'hot') {
     burst(0, 0, '#fde047', 14, 200);
+  } else if (e.kind === 'away') {
+    toast('📶 ' + coloredName(e.name, e.slot) + ' bağlantısı koptu, ' + e.seconds + ' sn içinde dönebilir');
+  } else if (e.kind === 'back') {
+    toast('📶 ' + coloredName(e.name, e.slot) + ' geri döndü');
   } else if (e.kind === 'left') {
     toast('👋 ' + coloredName(e.name, e.slot) + ' oyundan ayrıldı');
   }
@@ -313,7 +374,7 @@ network.on('game:end', function (r) {
       return '<tr' + (s.id === network.id ? ' class="me"' : '') + '><td><span class="dot" style="background:' + color + '"></span>' + escapeHtml(s.name) + '</td>' +
         '<td>' + s.deposits + '</td><td>' + s.steals + '</td><td>' + s.snatches + '</td><td>' + s.dashHits + '</td><td>' + s.snatched + '</td><td>' + s.distance + '</td></tr>';
     }).join('');
-  (r.winnerIds || []).forEach(function (id) { emote(id, '🏆'); });
+  (r.winnerIds || []).forEach(function (id) { emote(id, '🏆', 1, true); });
   addShake(iWon ? 18 : 10);
   setTimeout(function () { setMode('result'); }, 900);   // let the final shake play
   clearTimeout(backTimer);
@@ -363,23 +424,24 @@ canvas.addEventListener('pointerdown', function (e) {
   if (mode !== 'playing') return;
   if (Math.hypot(e.clientX - actionBtn.x, e.clientY - actionBtn.y) <= actionBtn.r * 1.2) { doAction(); return; }
   if (Math.hypot(e.clientX - dashBtn.x, e.clientY - dashBtn.y) <= dashBtn.r * 1.25) { doDash(); return; }
-  if (joy.id === null && e.clientX < view.w * 0.65) {
+  // Joystick: only starts in the bottom-left quarter of the screen, and its
+  // base stays where it first appeared (kept fully on screen).
+  if (joy.id === null && e.clientX < view.w / 2 && e.clientY > view.h / 2) {
     joy.id = e.pointerId;
-    joy.bx = joy.x = e.clientX;
-    joy.by = joy.y = e.clientY;
+    joy.bx = Math.max(joy.max + 8, Math.min(view.w / 2 - joy.max * 0.5, e.clientX));
+    joy.by = Math.max(view.h / 2, Math.min(view.h - joy.max - 8, e.clientY));
+    joy.x = e.clientX;
+    joy.y = e.clientY;
   }
 });
 canvas.addEventListener('pointermove', function (e) {
   if (e.pointerId !== joy.id) return;
+  // the base never moves; the knob is clamped to the base radius
   var dx = e.clientX - joy.bx, dy = e.clientY - joy.by;
   var d = Math.hypot(dx, dy);
-  if (d > joy.max) {
-    // drag the base along so the stick never feels "stuck"
-    joy.bx = e.clientX - dx / d * joy.max;
-    joy.by = e.clientY - dy / d * joy.max;
-  }
-  joy.x = e.clientX;
-  joy.y = e.clientY;
+  var k = d > joy.max ? joy.max / d : 1;
+  joy.x = joy.bx + dx * k;
+  joy.y = joy.by + dy * k;
 });
 function endPointer(e) { if (e.pointerId === joy.id) joy.id = null; }
 canvas.addEventListener('pointerup', endPointer);
@@ -472,7 +534,19 @@ function actionHint(me) {
 
 function addShake(m) { shake.mag = Math.min(12, Math.max(shake.mag, m * 0.55)); }
 
-function emote(id, emoji) { bubbles[id] = { emoji: emoji, until: performance.now() + 1700 }; }
+// Automatic emotes are deliberately rare: each call only fires with `chance`
+// and a player shows at most one bubble per EMOTE_COOLDOWN ms (force skips both).
+var EMOTE_COOLDOWN = 5000;
+var lastEmoteAt = {};
+function emote(id, emoji, chance, force) {
+  var now = performance.now();
+  if (!force) {
+    if (Math.random() > (chance === undefined ? 1 : chance)) return;
+    if (lastEmoteAt[id] && now - lastEmoteAt[id] < EMOTE_COOLDOWN) return;
+  }
+  lastEmoteAt[id] = now;
+  bubbles[id] = { emoji: emoji, until: now + 1700 };
+}
 
 function burst(x, y, color, n, speed) {
   for (var i = 0; i < n; i++) {
@@ -848,7 +922,7 @@ function drawPlayers(t, from, viewer) {
       continue;
     }
 
-    ctx.globalAlpha = ghost ? 0.35 : 1;
+    ctx.globalAlpha = ghost ? 0.35 : p.away ? 0.4 : 1;
 
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath();
@@ -922,7 +996,7 @@ function drawPlayers(t, from, viewer) {
 
     var ny = pos.y - R - (p.carrying ? 46 : 12);
     var crown = lead !== null && state.crates[lead].members.indexOf(id) >= 0 ? '👑' : '';
-    outlinedText(p.name, pos.x, ny, worldFont(11, 16), state.mode === 'teams' ? color : '#fff', crown);
+    outlinedText(p.name, pos.x, ny, worldFont(11, 16), state.mode === 'teams' ? color : '#fff', p.away ? '📶' : crown);
     ctx.globalAlpha = 1;
   }
 }

@@ -42,11 +42,16 @@ function cleanName(name) {
   return (typeof name === 'string' ? name : '').trim().slice(0, C.NAME_MAX_LENGTH) || 'Player';
 }
 
+// Client-generated id kept in localStorage so a dropped player can rejoin.
+function cleanToken(token) {
+  return typeof token === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(token) ? token : null;
+}
+
 function isPayload(data) {
   return data !== null && typeof data === 'object' && !Array.isArray(data);
 }
 
-lobby.onGameStart = (playerEntries, mode) => {
+lobby.onGameStart = (playerEntries, mode, spectatorIds = []) => {
   if (game) return;
   lobby.setGameActive(true);
   console.log('Game starting with', playerEntries.length, 'players');
@@ -59,6 +64,11 @@ lobby.onGameStart = (playerEntries, mode) => {
   }, { mode });
   game = round;
   game.start();
+  // lobby players who chose to watch
+  for (const id of spectatorIds) {
+    game.addSpectator(id);
+    io.to(id).emit('game:spectate', game.getFullState());
+  }
 };
 
 io.on('connection', (socket) => {
@@ -66,12 +76,19 @@ io.on('connection', (socket) => {
 
   socket.on('join', (data = {}) => {
     if (!isPayload(data) || (data.name !== undefined && typeof data.name !== 'string')) return;
+    const token = cleanToken(data.token);
+    if (game && token && game.rejoin(token, socket.id)) {
+      // back into the running round with the same player, crate and stats
+      lobby.addPlayer(socket, cleanName(data.name), token);
+      socket.emit('game:rejoin', game.getFullState());
+      return;
+    }
     if (game) {
       game.addSpectator(socket.id);
       socket.emit('game:spectate', game.getFullState());
       return;
     }
-    lobby.addPlayer(socket, cleanName(data.name));
+    lobby.addPlayer(socket, cleanName(data.name), token);
   });
 
   socket.on('name:update', (data) => {
@@ -95,6 +112,16 @@ io.on('connection', (socket) => {
 
   socket.on('dash', () => {
     if (game) game.handleDash(socket.id);
+  });
+
+  socket.on('team:set', (data) => {
+    if (!isPayload(data) || !(data.team === null || data.team === 0 || data.team === 1)) return;
+    if (!game) lobby.setTeam(socket.id, data.team);
+  });
+
+  socket.on('spectate:set', (data) => {
+    if (!isPayload(data) || typeof data.spectator !== 'boolean') return;
+    if (!game) lobby.setSpectator(socket.id, data.spectator);
   });
 
   socket.on('mode:set', (data) => {
