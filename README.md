@@ -4,15 +4,15 @@
 
 📄 **Oyunun Türkçe özeti: [OYUN.md](OYUN.md)** — kurallar, mantarlar, kontroller, ayarlar.
 
-- Big round map with a follow camera. Everyone spawns on their own crate.
-- Mushrooms pop up at random places and times (scarce on purpose — stealing pays off).
-- You carry **one** mushroom on your back. Bring it to your crate — or deliberately drop it into someone else's.
-- Steal from other players' crates, or hit a carrier **3 times** to snatch their mushroom.
-- First to have **5** mushrooms in their crate wins (after 3 min: most mushrooms wins).
-- Every mushroom has a side effect that lasts **while you carry it** and stops when it leaves your back:
-  Hızlı (speed), Ağır (slow), Ters (reversed controls), Kör (blind), Hayalet (invisible to others), Sarhoş (wobbly walk).
-- One action button: pick up / drop / deposit / give / hit / steal, depending on where you stand.
-- Screen shake, hit flashes and particles for impact.
+- Big round map with a follow camera, bushes to hide in, mud that slows you, and a central hotspot where mushrooms drop more often (with a countdown).
+- Free-for-all (2–10) or **team mode** (red vs blue, shared crates, 4+ players).
+- You carry **one** mushroom. Bring it to your crate — or deliberately drop it into someone else's.
+- Steal from undefended enemy crates (standing on your crate defends it).
+- Hit a carrier **3 times** to snatch their mushroom: each hit hooks them toward you, the counter decays 1/s, the victim is stunned.
+- Empty-handed **dash**: ram an enemy to stun them.
+- Mushroom side effects last **while you carry it**: Hızlı (speed), Ağır (slow), Ters (reversed controls), Kör (blind), Hayalet (invisible), Sarhoş (wobbly).
+- Last 30 s: mushroom rain. Leader crown, automatic emotes, screen shake, end-of-round awards and stats.
+- Auto fullscreen on first tap (Android) and an installable manifest (iOS: Add to Home Screen).
 
 All tunables (map size, crate positions, spawn rates, effect strengths…) are in `shared/constants.js`.
 Effects are applied in `server/game.js` (`tick`) and drawn in `client/main.js`.
@@ -65,9 +65,9 @@ To use a different public port, change the left side of `"25566:3000"` in `docke
 
 ## Socket events
 
-Client → server: `join {name}`, `name:update {name}`, `ready {ready}`, `input {angle, moving}`, `action`
+Client → server: `join {name}`, `name:update {name}`, `ready {ready}`, `mode:set {mode}`, `input {angle, moving}`, `action`, `dash`
 
-Server → client: `lobby:update {players}`, `lobby:countdown {seconds}`, `lobby:full`, `game:start state`, `game:spectate state`, `game:state state`, `game:event {kind: hit|snatch|steal|deposit|left, ...}`, `game:end {reason, winnerId, winnerName, scores}`
+Server → client: `lobby:update {players, mode, minPlayers}`, `lobby:countdown {seconds}`, `lobby:full`, `game:start state`, `game:spectate state`, `game:state state`, `game:event {kind: hit|snatch|steal|deposit|dashHit|rush|hot|left, ...}`, `game:end {reason, mode, winnerSide, winnerName, winnerIds, scores, stats, awards}`
 
 ## Config
 

@@ -46,7 +46,7 @@ function isPayload(data) {
   return data !== null && typeof data === 'object' && !Array.isArray(data);
 }
 
-lobby.onGameStart = (playerEntries) => {
+lobby.onGameStart = (playerEntries, mode) => {
   if (game) return;
   lobby.setGameActive(true);
   console.log('Game starting with', playerEntries.length, 'players');
@@ -56,7 +56,7 @@ lobby.onGameStart = (playerEntries) => {
     lobby.setGameActive(false);
     lobby.resetReady();
     console.log('Returned to lobby');
-  });
+  }, { mode });
   game = round;
   game.start();
 };
@@ -91,6 +91,15 @@ io.on('connection', (socket) => {
 
   socket.on('action', () => {
     if (game) game.handleAction(socket.id);
+  });
+
+  socket.on('dash', () => {
+    if (game) game.handleDash(socket.id);
+  });
+
+  socket.on('mode:set', (data) => {
+    if (!isPayload(data) || typeof data.mode !== 'string') return;
+    if (!game) lobby.setMode(socket.id, data.mode);
   });
 
   socket.on('disconnect', () => {
