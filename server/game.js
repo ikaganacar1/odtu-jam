@@ -43,6 +43,7 @@ class Game {
   }
 
   start() {
+    if (this.tickTimer || this.ended) return;
     const now = Date.now();
     this.endsAt = now + C.GAME_DURATION * 1000;
     for (let i = 0; i < Math.ceil(this.playerCount * C.INITIAL_MUSHROOMS_PER_PLAYER); i++) this.spawnMushroom(true);
@@ -58,6 +59,7 @@ class Game {
   }
 
   tick(dt, now) {
+    if (this.ended) return;
     if (now >= this.nextSpawnAt) {
       this.spawnMushroom();
       this.scheduleSpawn(now);

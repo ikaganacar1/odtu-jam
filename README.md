@@ -28,6 +28,8 @@ npm install
 npm run dev        # http://localhost:3000 (restarts on server changes)
 ```
 
+Run `npm test` for server message validation and round lifecycle regression tests.
+
 Open several browser tabs to test multiplayer. Everyone presses **Ready** → countdown → round starts.
 
 ## Deploy (Docker, remote server)

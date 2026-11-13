@@ -39,41 +39,54 @@ const lobby = new Lobby(io);
 let game = null;
 
 function cleanName(name) {
-  return String(name || '').trim().slice(0, C.NAME_MAX_LENGTH) || 'Player';
+  return (typeof name === 'string' ? name : '').trim().slice(0, C.NAME_MAX_LENGTH) || 'Player';
+}
+
+function isPayload(data) {
+  return data !== null && typeof data === 'object' && !Array.isArray(data);
 }
 
 lobby.onGameStart = (playerEntries) => {
+  if (game) return;
+  lobby.setGameActive(true);
   console.log('Game starting with', playerEntries.length, 'players');
-  game = new Game(io, playerEntries, () => {
+  const round = new Game(io, playerEntries, () => {
+    if (game !== round) return;
     game = null;
+    lobby.setGameActive(false);
     lobby.resetReady();
     console.log('Returned to lobby');
   });
+  game = round;
   game.start();
 };
 
 io.on('connection', (socket) => {
   console.log('Connected:', socket.id);
 
-  socket.on('join', ({ name } = {}) => {
+  socket.on('join', (data = {}) => {
+    if (!isPayload(data) || (data.name !== undefined && typeof data.name !== 'string')) return;
     if (game) {
       game.addSpectator(socket.id);
       socket.emit('game:spectate', game.getFullState());
       return;
     }
-    lobby.addPlayer(socket, cleanName(name));
+    lobby.addPlayer(socket, cleanName(data.name));
   });
 
-  socket.on('name:update', ({ name } = {}) => {
-    if (!game) lobby.setName(socket.id, cleanName(name));
+  socket.on('name:update', (data) => {
+    if (!isPayload(data) || typeof data.name !== 'string') return;
+    if (!game) lobby.setName(socket.id, cleanName(data.name));
   });
 
-  socket.on('ready', ({ ready } = {}) => {
-    if (!game) lobby.setReady(socket.id, !!ready);
+  socket.on('ready', (data) => {
+    if (!isPayload(data) || typeof data.ready !== 'boolean') return;
+    if (!game) lobby.setReady(socket.id, data.ready);
   });
 
   socket.on('input', (data) => {
-    if (game) game.handleInput(socket.id, data || {});
+    if (!isPayload(data) || !Number.isFinite(data.angle) || typeof data.moving !== 'boolean') return;
+    if (game) game.handleInput(socket.id, data);
   });
 
   socket.on('action', () => {
