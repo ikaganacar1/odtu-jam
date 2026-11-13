@@ -24,9 +24,9 @@ const CONSTANTS = {
   ],
   WIN_COUNT: 5,
 
-  // Team mode: two teams, one shared crate each. Players are split
-  // alternately in lobby order.
-  TEAM_MIN_PLAYERS: 4,
+  // Team mode (default): two teams, one shared crate each. Players pick a
+  // team in the lobby; players left on "auto" fill the smaller team.
+  TEAM_MIN_PLAYERS: 2,         // each team needs at least one player
   TEAMS: [
     { name: 'Kırmızı', color: '#ef4444' },
     { name: 'Mavi', color: '#3b82f6' },
@@ -42,13 +42,19 @@ const CONSTANTS = {
   TACKLE_HITS: 3,              // hits needed to snatch a carried mushroom
   TACKLE_DECAY: 1000,          // ms without a hit before the counter drops by one (2 → 1 → 0)
   HOOK_PULL: 45,               // each hit yanks the carrier this far toward the hitter
-  SNATCH_STUN: 800,            // ms the victim is stunned after their mushroom is snatched
+  SNATCH_STUN: 1500,           // ms the victim is stunned after their mushroom is snatched
 
   // Dash (empty-handed only): short burst; ramming an enemy stuns them
   DASH_SPEED: 1300,            // world units per second during the dash
   DASH_TIME: 180,              // ms
   DASH_COOLDOWN: 2500,         // ms
   DASH_STUN: 1300,             // ms the rammed player is stunned
+  DASH_KNOCKBACK: 90,          // the rammed player is pushed this far along the dash
+  DASH_KNOCKBACK_DEFENDER: 220,// ...and this far if they were defending their own crate
+  DASH_TACKLE_HITS: 1,         // ramming a carrier counts as this many tackle hits
+
+  // Reconnect: a player who drops mid-round keeps their spot this long (s)
+  RECONNECT_WINDOW: 30,
 
   // Map features
   BUSH_COUNT_PER_1000R: 6,     // bushes = round(radius / 1000 * this)

@@ -137,6 +137,19 @@
     .modes button { font: inherit; font-size: 15px; font-weight: 600; border: none; border-radius: 10px; padding: 8px; cursor: pointer; color: var(--muted); background: transparent; }
     .modes button.active { color: #1a2e05; background: linear-gradient(180deg, #fde68a, #facc15); }
     #modeHint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+    .picker { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .picker button { flex: 1 1 70px; font: inherit; font-size: 14px; font-weight: 600; border: 2px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 6px 8px; cursor: pointer; color: var(--text); background: rgba(0,0,0,0.25); }
+    .picker button.red { border-color: rgba(239,68,68,0.5); }
+    .picker button.blue { border-color: rgba(59,130,246,0.5); }
+    .picker button.active { background: rgba(255,255,255,0.18); border-color: #fff; }
+    .picker button.red.active { background: #ef4444; border-color: #ef4444; }
+    .picker button.blue.active { background: #3b82f6; border-color: #3b82f6; }
+    .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; grid-column: 1 / -1; }
+    .teamcol { display: grid; gap: 6px; align-content: start; }
+    .teamhead { font-weight: 700; font-size: 14px; }
+    .specs { grid-column: 1 / -1; color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .chip small { color: var(--muted); font-size: 11px; }
+    .btn:disabled { filter: grayscale(0.8); opacity: 0.7; cursor: default; animation: none; }
 
     /* ---------- result ---------- */
     #result .panel { max-width: 640px; width: 100%; text-align: center; margin: auto; }
@@ -192,8 +205,14 @@
           <button id="readyBtn" class="btn pulse">Hazırım</button>
         </div>
         <div class="section-title"><span>Mod</span></div>
-        <div class="modes"><button data-mode="ffa">🍄 Herkes tek</button><button data-mode="teams">⚔️ Takım</button></div>
+        <div class="modes"><button data-mode="teams">⚔️ Takım</button><button data-mode="ffa">🍄 Herkes tek</button></div>
         <div id="modeHint"></div>
+        <div class="picker">
+          <button data-team="0" class="red">Kırmızı</button>
+          <button data-team="1" class="blue">Mavi</button>
+          <button data-team="auto">Otomatik</button>
+          <button data-team="spec">👁️ İzle</button>
+        </div>
         <div class="section-title"><span>Oyuncular</span><span id="playerCount"></span></div>
         <div id="players"></div>
         <div id="lobbyMsg"></div>
@@ -209,7 +228,7 @@
         </ul>
         <div class="section-title"><span>Mantarlar — taşıdığın sürece etkiler</span></div>
         <div class="legend" id="legend"></div>
-        <div class="keys">📱 Sol tarafta sürükle: hareket · sağda aksiyon ve dash tuşları<br>⌨️ <kbd>WASD</kbd>/<kbd>oklar</kbd> hareket · <kbd>Boşluk</kbd>/<kbd>E</kbd> aksiyon · <kbd>Shift</kbd>/<kbd>Q</kbd> dash</div>
+        <div class="keys">📱 Sol alt köşede sürükle: hareket · sağda aksiyon ve dash tuşları<br>⌨️ <kbd>WASD</kbd>/<kbd>oklar</kbd> hareket · <kbd>Boşluk</kbd>/<kbd>E</kbd> aksiyon · <kbd>Shift</kbd>/<kbd>Q</kbd> dash</div>
       </div>
     </div>
   </div>
@@ -233,8 +252,8 @@
   </div>
 
   <script src="socket.io/socket.io.js"></script>
-  <script src="shared/constants.js?v=8"></script>
-  <script src="network/socket.js?v=8"></script>
-  <script src="main.js?v=8"></script>
+  <script src="shared/constants.js?v=9"></script>
+  <script src="network/socket.js?v=9"></script>
+  <script src="main.js?v=9"></script>
 </body>
 </html>

@@ -47,8 +47,10 @@ class Game {
 
     this.players = new Map();   // socketId -> player
     this.stats = new Map();     // socketId -> { name, slot, side, ...counters } (kept after disconnect)
-    entries.forEach(([id, { name }], slot) => {
-      const side = this.mode === 'teams' ? slot % C.TEAMS.length : slot;
+    entries.forEach(([id, { name, team, token }], slot) => {
+      const side = this.mode === 'teams'
+        ? (team === 0 || team === 1 ? team : slot % C.TEAMS.length)
+        : slot;
       const crate = this.crates[side];
       crate.members.push(id);
       // spread teammates around their crate
@@ -56,6 +58,8 @@ class Game {
       const off = this.mode === 'teams' ? 40 : 0;
       this.players.set(id, {
         name, slot, side,
+        token: typeof token === 'string' ? token : null,   // lets a dropped player rejoin
+        awayUntil: 0,           // > 0 while disconnected and waiting for a rejoin
         x: crate.x + Math.cos(k * 2.4) * off * (k ? 1 : 0),
         y: crate.y + Math.sin(k * 2.4) * off * (k ? 1 : 0),
         angle: 0, facing: Math.PI / 2, moving: false,
@@ -142,6 +146,11 @@ class Game {
       this.nextHotAt = now + this.hotInterval() * 1000 / (this.isRush(now) ? C.RUSH_MULT : 1);
     }
 
+    for (const [id, p] of this.players) {
+      if (p.awayUntil && now >= p.awayUntil) this.removePlayer(id);
+    }
+    if (this.ended) return;
+
     const limit = this.mapRadius - C.PLAYER_RADIUS;
     for (const [id, p] of this.players) {
       // tackle counter decays one hit at a time
@@ -195,9 +204,25 @@ class Game {
       this.stun(o, now + C.DASH_STUN);
       p.dashHit = true;
       p.dashUntil = now;            // stop on impact
+      // knock the target back along the dash; defenders standing in their own
+      // crate get knocked much farther (out of the zone)
+      const own = this.crates[o.side];
+      const defending = own && dist(o.x, o.y, own.x, own.y) <= C.CRATE_RADIUS;
+      const push = defending ? C.DASH_KNOCKBACK_DEFENDER : C.DASH_KNOCKBACK;
+      o.x += Math.cos(p.dashAngle) * push;
+      o.y += Math.sin(p.dashAngle) * push;
+      const limit = this.mapRadius - C.PLAYER_RADIUS;
+      const d = Math.hypot(o.x, o.y);
+      if (d > limit) { o.x *= limit / d; o.y *= limit / d; }
+      // ramming a carrier counts as a tackle hit (then fewer presses snatch it)
+      let hits = 0;
+      if (o.carrying) {
+        p.tackle = { target: oid, hits: C.DASH_TACKLE_HITS, at: now };
+        hits = p.tackle.hits;
+      }
       this.stats.get(id).dashHits++;
       this.stats.get(oid).stunned++;
-      this.emitEvent({ kind: 'dashHit', by: id, target: oid, x: Math.round(o.x), y: Math.round(o.y) });
+      this.emitEvent({ kind: 'dashHit', by: id, target: oid, x: Math.round(o.x), y: Math.round(o.y), defending, hits });
       return;
     }
   }
@@ -378,7 +403,7 @@ class Game {
   isDefended(crate, now) {
     return crate.members.some((id) => {
       const o = this.players.get(id);
-      return o && now >= o.stunUntil && dist(o.x, o.y, crate.x, crate.y) <= C.CRATE_RADIUS;
+      return o && !o.awayUntil && now >= o.stunUntil && dist(o.x, o.y, crate.x, crate.y) <= C.CRATE_RADIUS;
     });
   }
 
@@ -412,6 +437,7 @@ class Game {
         dashing: now < p.dashUntil,
         dashCd: Math.max(0, p.dashReadyAt - now),
         bush: p.inBush,
+        away: p.awayUntil > 0,
       };
     }
     const state = {
@@ -471,8 +497,49 @@ class Game {
 
   addSpectator(socketId) { this.spectators.add(socketId); }
 
+  // A player with a rejoin token keeps their spot for RECONNECT_WINDOW seconds
+  // (standing still, carried mushroom dropped); without a token they leave at once.
   handleDisconnect(socketId) {
     this.spectators.delete(socketId);
+    const p = this.players.get(socketId);
+    if (!p || this.ended) return;
+    if (p.carrying) this.addGroundMushroom(p.carrying, p.x, p.y);
+    p.carrying = null;
+    if (p.token) {
+      p.awayUntil = Date.now() + C.RECONNECT_WINDOW * 1000;
+      p.moving = false;
+      p.tackle = null;
+      p.dashUntil = 0;
+      this.emitEvent({ kind: 'away', name: p.name, slot: p.slot, seconds: C.RECONNECT_WINDOW });
+      return;
+    }
+    this.removePlayer(socketId);
+  }
+
+  // The socket id of a disconnected player waiting for this token, or null.
+  findAway(token) {
+    if (!token || this.ended) return null;
+    for (const [id, p] of this.players) if (p.awayUntil && p.token === token) return id;
+    return null;
+  }
+
+  // Move a disconnected player's slot to their new socket id.
+  rejoin(token, newId) {
+    const oldId = this.findAway(token);
+    if (!oldId) return false;
+    const p = this.players.get(oldId);
+    p.awayUntil = 0;
+    p.lastActionAt = 0;
+    const rename = (map) => new Map([...map].map(([k, v]) => [k === oldId ? newId : k, v]));
+    this.players = rename(this.players);
+    this.stats = rename(this.stats);
+    for (const c of this.crates) c.members = c.members.map((m) => (m === oldId ? newId : m));
+    for (const o of this.players.values()) if (o.tackle && o.tackle.target === oldId) o.tackle.target = newId;
+    this.emitEvent({ kind: 'back', name: p.name, slot: p.slot });
+    return true;
+  }
+
+  removePlayer(socketId) {
     const p = this.players.get(socketId);
     if (!p) return;
     if (p.carrying) this.addGroundMushroom(p.carrying, p.x, p.y);

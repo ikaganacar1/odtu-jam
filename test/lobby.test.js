@@ -113,3 +113,44 @@ test('a full lobby accepts an existing member joining again but rejects a new so
   assert.equal(events.filter((e) => e.event === 'lobby:full').length, 1);
   assert.equal(lobby.players.size, C.MAX_PLAYERS);
 });
+
+test('team mode is the default; picked teams are kept and auto players balance', (t) => {
+  const { lobby, sockets, starts, readyAll, clock } = setup(t, 4);
+  assert.equal(lobby.mode, 'teams');
+  lobby.setTeam(sockets[0].id, 1);
+  lobby.setTeam(sockets[1].id, 1);
+  readyAll();
+  clock.tick(C.START_DELAY * 1000);
+  const teams = Object.fromEntries(starts[0].map(([id, d]) => [id, d.team]));
+  assert.equal(teams[sockets[0].id], 1);
+  assert.equal(teams[sockets[1].id], 1);
+  assert.equal(teams[sockets[2].id], 0);
+  assert.equal(teams[sockets[3].id], 0);
+});
+
+test('a team mode round needs both teams filled', (t) => {
+  const { lobby, sockets, starts, readyAll, clock } = setup(t, 2);
+  lobby.setTeam(sockets[0].id, 0);
+  lobby.setTeam(sockets[1].id, 0);
+  readyAll();
+  clock.tick((C.START_DELAY + 2) * 1000);
+  assert.equal(starts.length, 0);
+  lobby.setTeam(sockets[1].id, null);
+  lobby.setReady(sockets[1].id, true);
+  clock.tick(C.START_DELAY * 1000);
+  assert.equal(starts.length, 1);
+});
+
+test('spectators do not play, need no ready and are passed separately', (t) => {
+  const clock = useClock(t);
+  const lobby = new Lobby({ emit() {} });
+  let started = null;
+  lobby.onGameStart = (entries, mode, spectators) => { started = { entries, spectators }; };
+  for (const id of ['a', 'b', 'c']) lobby.addPlayer({ id, emit() {} }, id);
+  lobby.setSpectator('c', true);
+  lobby.setReady('a', true);
+  lobby.setReady('b', true);
+  clock.tick(C.START_DELAY * 1000);
+  assert.deepEqual(started.entries.map(([id]) => id), ['a', 'b']);
+  assert.deepEqual(started.spectators, ['c']);
+});
