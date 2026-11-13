@@ -331,6 +331,7 @@ network.on('game:start', function (s) {
   setMode('playing');
   addShake(10);
   showBigText('BAŞLA!');
+  buzz(50);
 });
 network.on('game:rejoin', function (s) {
   wasSpectator = false;
@@ -441,6 +442,7 @@ network.on('game:end', function (r) {
   addShake(iWon ? 18 : 10);
   // a win gets a slow-motion zoom on the winning crate first (feel.js)
   var moment = r.reason === 'win' && startWinMoment(r);
+  if (mode === 'playing') buzz(iWon ? [60, 60, 60, 60, 200] : 150);
   setTimeout(function () { setMode('result'); }, moment ? 2600 : 900);
   clearTimeout(backTimer);
   backTimer = setTimeout(backToLobby, 20000);
