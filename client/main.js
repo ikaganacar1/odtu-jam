@@ -783,7 +783,16 @@ function sendMovement(force) {
   if (motion.roundId) {
     motion.advance(performance.now(), inp);
     var commands = motion.takeCommands();
-    if (commands.length || force) network.emit('input', { roundId: motion.roundId, commands: commands, intent: inp });
+    // The server accepts at most 32 commands per message; after a long frame
+    // (GC pause, slow phone) send the backlog in order in several messages
+    // instead of one oversized message that would be rejected entirely.
+    if (!commands.length) {
+      if (force) network.emit('input', { roundId: motion.roundId, commands: [], intent: inp });
+      return;
+    }
+    for (var c = 0; c < commands.length; c += 32) {
+      network.emit('input', { roundId: motion.roundId, commands: commands.slice(c, c + 32), intent: inp });
+    }
     return;
   }
   var sig = inp.moving ? inp.angle.toFixed(2) : 'stop';

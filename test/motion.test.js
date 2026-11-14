@@ -331,25 +331,49 @@ test('pickup and deposit wait for the movement sequence they follow', (t) => {
     else g.addGroundMushroom('speed', 75, 0);
     g.handleInput('me', packet(g, [1, 2, 3].map(seq => ({ seq, ...right }))));
     g.handleAction('me', 3);
-    assert.equal(p.pendingAction.seq, 3);
+    assert.equal(p.pendingActions[0].seq, 3);
     g.tick(.05, epoch + 50);
-    assert.equal(p.pendingAction, null);
+    assert.equal(p.pendingActions.length, 0);
     if (depositing) { assert.equal(g.crates[0].mushrooms.length, 1); assert.equal(g.mushrooms.size, 0); }
     else { assert.equal(p.carrying, 'speed'); assert.equal(g.mushrooms.size, 0); }
   }
 });
 
-test('pending actions are bounded, reject unknown sequences and expire', (t) => {
-  t.mock.method(Date, 'now', () => epoch);
+test('pending actions are bounded, reject unknown sequences and are never silently dropped', (t) => {
+  let now = epoch; t.mock.method(Date, 'now', () => now);
   const g = game(), p = g.players.get('me');
-  g.handleAction('me', 100); assert.equal(p.pendingAction, null);
+  g.handleAction('me', 100); assert.equal(p.pendingActions.length, 0);   // movement never received
   g.handleInput('me', packet(g, [1, 2, 3, 4].map(seq => ({ seq, ...stop })), stop));
   g.handleAction('me', 4);
-  for (let n = 0; n < 100; n++) g.handleAction('me', 4);
-  assert.deepEqual(p.pendingAction, { seq: 4, at: epoch });
-  g.tick(.05, epoch + 501);
-  assert.equal(p.pendingAction, null);
-  assert.equal(p.lastActionAt, 0);
+  for (let n = 0; n < 100; n++) g.handleAction('me', 4);                 // spam within the cooldown
+  assert.deepEqual(p.pendingActions, [{ seq: 4, at: epoch }]);
+  for (let n = 1; n <= 10; n++) { now = epoch + n * C.ACTION_COOLDOWN; g.handleAction('me', 4); }
+  assert.equal(p.pendingActions.length, C.MAX_PENDING_ACTIONS);
+  // the movement never gets processed (no server time passes for it), yet the
+  // first press still happens once it has waited ACTION_MAX_WAIT
+  g.addGroundMushroom('speed', p.x, p.y);
+  now = epoch + C.ACTION_MAX_WAIT + 1;
+  g.tick(0, now);
+  assert.equal(p.carrying, 'speed');
+});
+
+test('after a network stall the input backlog catches up and actions still happen', (t) => {
+  let now = epoch; t.mock.method(Date, 'now', () => now);
+  const g = game(), p = g.players.get('me');
+  g.addGroundMushroom('speed', p.x, p.y);
+  let seq = 0;
+  const burst = (n) => Array.from({ length: n }, () => ({ seq: ++seq, ...stop }));
+  for (let i = 0; i < 10; i++) { g.handleInput('me', packet(g, burst(3), stop)); now += 50; g.tick(.05, now); }
+  for (let i = 0; i < 12; i++) { now += 50; g.tick(.05, now); }                     // 600 ms: nothing arrives
+  const stalled = burst(36);
+  g.handleInput('me', packet(g, stalled.slice(0, 32), stop));
+  g.handleInput('me', packet(g, stalled.slice(32), stop));
+  for (let i = 0; i < 10; i++) { g.handleInput('me', packet(g, burst(3), stop)); now += 50; g.tick(.05, now); }
+  assert.ok(p.receivedInputSeq - p.inputSeq <= 3, 'backlog drained: ' + (p.receivedInputSeq - p.inputSeq));
+  g.handleInput('me', packet(g, burst(3), stop));
+  g.handleAction('me', seq);
+  now += 50; g.tick(.05, now);
+  assert.equal(p.carrying, 'speed');
 });
 
 test('expired rounds, rotten items and expired rejoin tokens are rejected before cleanup', (t) => {
