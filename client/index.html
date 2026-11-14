@@ -125,6 +125,9 @@
     .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .lg { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,0.05); }
     .lg .shroom { position: relative; --s: 22px; --d: 0s; --r: 0deg; opacity: 1; animation: none; flex: none; }
+    .lg-img { width: 30px; height: 30px; object-fit: contain; flex: none; }
+    .brand-img { width: 56px; height: 56px; object-fit: contain; flex: none; animation: float 3s ease-in-out infinite; --r: 6deg; filter: drop-shadow(0 6px 10px rgba(0,0,0,0.4)); }
+    .shroom-img { position: absolute; width: var(--s); height: auto; animation: float var(--d) ease-in-out infinite; animation-delay: var(--delay); opacity: 0.5; filter: drop-shadow(0 6px 8px rgba(0,0,0,0.35)); }
     .lg b { display: block; font-size: 14px; }
     .lg span { color: var(--muted); }
     .keys { color: var(--muted); font-size: 12px; margin-top: 12px; line-height: 1.5; }
@@ -238,7 +241,7 @@
     <div class="layout">
       <div class="panel">
         <div class="brand">
-          <div class="shroom"></div>
+          <img class="brand-img" alt="" src="assets/logo-mushroom.webp?v=1">
           <div>
             <h1>Mantar Kapışması</h1>
             <div class="tagline">Topla, kap, çal — kasanı ilk dolduran kazanır.</div>
@@ -321,12 +324,12 @@
   </div>
 
   <script src="socket.io/socket.io.js"></script>
-  <script src="shared/constants.js?v=25"></script>
-  <script src="shared/movement.js?v=25"></script>
+  <script src="shared/constants.js?v=30"></script>
+  <script src="shared/movement.js?v=30"></script>
   <script src="vendor/qrcode.js"></script>
-  <script src="network/socket.js?v=25"></script>
-  <script src="network/motion.js?v=25"></script>
-  <script src="main.js?v=25"></script>
-  <script src="feel.js?v=25"></script>
+  <script src="network/socket.js?v=30"></script>
+  <script src="network/motion.js?v=30"></script>
+  <script src="main.js?v=30"></script>
+  <script src="feel.js?v=30"></script>
 </body>
 </html>

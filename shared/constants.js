@@ -88,12 +88,13 @@ const CONSTANTS = {
   // Each mushroom's side effect applies to whoever is carrying it (picked up
   // from the ground, a crate, or snatched) and stops as soon as it leaves their back.
   MUSHROOMS: {
-    speed:   { name: 'Hızlı',   color: '#ef4444', desc: 'Çok hızlı koşarsın' },
-    slow:    { name: 'Ağır',    color: '#6366f1', desc: 'Yavaşlarsın' },
-    reverse: { name: 'Ters',    color: '#a855f7', desc: 'Kontroller ters döner' },
-    blind:   { name: 'Kör',     color: '#78716c', desc: 'Görüşün daralır' },
-    ghost:   { name: 'Hayalet', color: '#e2e8f0', desc: 'Diğerleri seni göremez' },
-    dizzy:   { name: 'Sarhoş',  color: '#ec4899', desc: 'Yalpalayarak yürürsün' },
+    // colors match the artwork in client/assets/mushroom-<type>.webp
+    speed:   { name: 'Hızlı',   color: '#dd7f24', desc: 'Çok hızlı koşarsın' },
+    slow:    { name: 'Ağır',    color: '#8a55b8', desc: 'Yavaşlarsın' },
+    reverse: { name: 'Ters',    color: '#f2a20c', desc: 'Kontroller ters döner' },
+    blind:   { name: 'Kör',     color: '#13908f', desc: 'Görüşün daralır' },
+    ghost:   { name: 'Hayalet', color: '#f0c3be', desc: 'Diğerleri seni göremez' },
+    dizzy:   { name: 'Sarhoş',  color: '#d94fd0', desc: 'Yalpalayarak yürürsün' },
   },
   SPEED_MULT: 1.7,
   SLOW_MULT: 0.5,

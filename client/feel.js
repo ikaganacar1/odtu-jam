@@ -187,7 +187,7 @@ function drawFlyers(t) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(spin);
-    drawMushroom(0, 0, 34 + Math.sin(Math.PI * u) * 10, C.MUSHROOMS[f.type].color);
+    drawShroom(f.type, 0, 0, 36 + Math.sin(Math.PI * u) * 10);
     ctx.restore();
   }
 }

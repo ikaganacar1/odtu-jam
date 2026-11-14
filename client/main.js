@@ -89,26 +89,41 @@ document.addEventListener('click', function (e) {
 });
 canvas.addEventListener('pointerup', tryFullscreen);
 
-// ---------------------------------------------------------------- lobby
+// ---------------------------------------------------------------- artwork
 
-function shroomHtml(color, extra) {
-  return '<div class="shroom" style="--c:' + color + ';' + (extra || '') + '"></div>';
+// Hand-drawn art in client/assets (trimmed + resized WebP). Until an image has
+// loaded (or if it fails) the old vector drawing is used as a fallback.
+var ART_V = 1;
+var ART = { mushrooms: {}, bushes: [] };
+function artImage(file) {
+  if (typeof Image === 'undefined') return null;   // non-browser (tests): vector fallback
+  var im = new Image();
+  im.src = 'assets/' + file + '.webp?v=' + ART_V;
+  return im;
 }
+Object.keys(C.MUSHROOMS).forEach(function (t) { ART.mushrooms[t] = artImage('mushroom-' + t); });
+ART.bushes = [artImage('bush-1'), artImage('bush-2')];
+ART.grass = artImage('grass');
+var grassPattern = null;
+var GRASS_TILE = 1400;  // world units one grass tile covers (big = less visible repetition)
+function artReady(im) { return !!im && im.complete && im.naturalWidth > 0; }
+function artSrc(type) { return 'assets/mushroom-' + type + '.webp?v=' + ART_V; }
+
+// ---------------------------------------------------------------- lobby
 
 (function buildLobbyDecor() {
   var types = Object.keys(C.MUSHROOMS);
   var html = '';
-  for (var i = 0; i < 14; i++) {
-    var color = C.MUSHROOMS[types[i % types.length]].color;
-    html += shroomHtml(color,
-      'left:' + (Math.random() * 96) + '%;top:' + (Math.random() * 92) + '%;' +
-      '--s:' + Math.round(18 + Math.random() * 34) + 'px;--d:' + (3 + Math.random() * 4).toFixed(1) + 's;' +
-      '--delay:-' + (Math.random() * 5).toFixed(1) + 's;--r:' + Math.round(Math.random() * 16 - 8) + 'deg');
+  for (var i = 0; i < 12; i++) {
+    html += '<img class="shroom-img" alt="" src="' + artSrc(types[i % types.length]) + '" style="' +
+      'left:' + (Math.random() * 94) + '%;top:' + (Math.random() * 88) + '%;' +
+      '--s:' + Math.round(26 + Math.random() * 38) + 'px;--d:' + (3 + Math.random() * 4).toFixed(1) + 's;' +
+      '--delay:-' + (Math.random() * 5).toFixed(1) + 's;--r:' + Math.round(Math.random() * 16 - 8) + 'deg">';
   }
   $('decor').innerHTML = html;
   $('legend').innerHTML = types.map(function (t) {
     var m = C.MUSHROOMS[t];
-    return '<div class="lg">' + shroomHtml(m.color) + '<div><b>' + m.name + '</b><span>' + m.desc + '</span></div></div>';
+    return '<div class="lg"><img class="lg-img" alt="" src="' + artSrc(t) + '"><div><b>' + m.name + '</b><span>' + m.desc + '</span></div></div>';
   }).join('');
 })();
 
@@ -991,11 +1006,29 @@ function drawMap(t) {
   var R = state.mapRadius;
   ctx.fillStyle = '#1f2e12';
   ctx.beginPath(); ctx.arc(0, 0, R + 40, 0, Math.PI * 2); ctx.fill();
-  var g = ctx.createRadialGradient(0, 0, R * 0.1, 0, 0, R);
-  g.addColorStop(0, '#5b8f1c');
-  g.addColorStop(1, '#3f6b12');
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+  // ground: the grass texture tiled across the map (pattern in world units),
+  // with a soft darkening toward the edge; plain gradient until it loads
+  if (!grassPattern && artReady(ART.grass)) {
+    grassPattern = ctx.createPattern(ART.grass, 'repeat');
+    if (grassPattern && grassPattern.setTransform && typeof DOMMatrix !== 'undefined') {
+      grassPattern.setTransform(new DOMMatrix().scale(GRASS_TILE / ART.grass.naturalWidth));
+    }
+  }
+  if (grassPattern) {
+    ctx.fillStyle = grassPattern;
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+    var vg = ctx.createRadialGradient(0, 0, R * 0.55, 0, 0, R);
+    vg.addColorStop(0, 'rgba(10,20,5,0)');
+    vg.addColorStop(1, 'rgba(10,20,5,0.35)');
+    ctx.fillStyle = vg;
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+  } else {
+    var g = ctx.createRadialGradient(0, 0, R * 0.1, 0, 0, R);
+    g.addColorStop(0, '#5b8f1c');
+    g.addColorStop(1, '#3f6b12');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+  }
 
   // mud
   for (var m = 0; m < terrain.muds.length; m++) {
@@ -1018,6 +1051,7 @@ function drawMap(t) {
     var d = items[i];
     if (!inView(d.x, d.y, 30)) continue;
     if (d.kind === 'grass') {
+      if (grassPattern) continue;          // the grass texture replaces the drawn tufts
       ctx.strokeStyle = 'rgba(190, 242, 100, 0.35)';
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -1061,7 +1095,14 @@ function drawBushes(viewer) {
     if (!inView(b.x, b.y, b.r + 20)) continue;
     // the bush you're standing in turns see-through for you
     var mine = inMine && dist(viewer, b) < b.r;
-    ctx.globalAlpha = mine ? 0.45 : 0.96;
+    ctx.globalAlpha = mine ? 0.45 : 1;
+    var art = ART.bushes[i % ART.bushes.length];
+    if (artReady(art)) {
+      var bw = b.r * 2.5, bh = bw * art.naturalHeight / art.naturalWidth;
+      ctx.drawImage(art, b.x - bw / 2, b.y + b.r * 0.85 - bh, bw, bh);
+      ctx.globalAlpha = 1;
+      continue;
+    }
     var blobs = [[0, 0, 1], [-0.45, 0.15, 0.62], [0.45, 0.1, 0.65], [0.05, -0.4, 0.6], [-0.2, 0.45, 0.55], [0.3, 0.45, 0.5]];
     ctx.fillStyle = '#14532d';
     for (var j = 0; j < blobs.length; j++) {
@@ -1127,7 +1168,7 @@ function drawCrates(t) {
       for (var j = 0; j < win; j++) {
         var a = Math.PI + (j / Math.max(1, win - 1)) * Math.PI;
         var mx = c.x + Math.cos(a) * 54, my = c.y + Math.sin(a) * 43 + 18;
-        if (j < c.mushrooms.length) drawMushroom(mx, my, win > 5 ? 24 : 28, C.MUSHROOMS[c.mushrooms[j]].color);
+        if (j < c.mushrooms.length) drawShroom(c.mushrooms[j], mx, my, win > 5 ? 26 : 30);
         else {
           ctx.fillStyle = 'rgba(0,0,0,0.25)';
           ctx.beginPath(); ctx.arc(mx, my - 4, 6, 0, Math.PI * 2); ctx.fill();
@@ -1168,18 +1209,18 @@ function drawGroundMushrooms(t, from) {
     if (!canSee(from, m.x, m.y) || !inView(m.x, m.y, 40)) continue;
     var bob = Math.sin(t / 300 + m.id) * 3;
     // about to rot: shrink and blink faster and faster
-    var size = 46, alpha = 1, color = C.MUSHROOMS[m.type].color;
+    var size = 56, alpha = 1;
     if (m.rot !== null && m.rot !== undefined && m.rot < 5000) {
       var u = m.rot / 5000;
-      size = 46 * (0.65 + 0.35 * u);
+      size = 56 * (0.65 + 0.35 * u);
       alpha = 0.45 + 0.55 * Math.abs(Math.sin(t / (m.rot < 2000 ? 70 : 150)));
       bob = 0;
     }
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath();
-    ctx.ellipse(m.x, m.y + 18, 20 * size / 46, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(m.x, m.y + size * 0.4, 22 * size / 56, 6, 0, 0, Math.PI * 2);
     ctx.fill();
-    drawMushroom(m.x, m.y + bob, size, color, alpha);
+    drawShroom(m.type, m.x, m.y + bob, size, alpha);
   }
 }
 
@@ -1235,7 +1276,7 @@ function drawPlayers(t, from, viewer) {
 
     if (ghost && !isMe && (!viewer || viewer.side !== p.side)) {
       // invisible — only the carried mushroom floats around
-      if (p.carrying && !flyingTo[id]) drawMushroom(pos.x, pos.y - R - 8, 34, C.MUSHROOMS[p.carrying].color, 0.85);
+      if (p.carrying && !flyingTo[id]) drawShroom(p.carrying, pos.x, pos.y - R - 8, 38, 0.85);
       continue;
     }
 
@@ -1300,7 +1341,13 @@ function drawPlayers(t, from, viewer) {
       }
     }
 
-    if (p.carrying && !flyingTo[id]) drawMushroom(pos.x, pos.y - R - 8, 34, C.MUSHROOMS[p.carrying].color);
+    if (p.carrying && !flyingTo[id]) {
+      // the carried mushroom stays fully visible even while my body shimmers as a ghost
+      var bodyAlpha = ctx.globalAlpha;
+      ctx.globalAlpha = p.away ? 0.4 : 1;
+      drawShroom(p.carrying, pos.x, pos.y - R - 8, 38);
+      ctx.globalAlpha = bodyAlpha;
+    }
 
     // tackle progress pips over the victim
     if (hitsOn[id]) {
@@ -1383,6 +1430,19 @@ function drawWorldHint(hint, me) {
   ctx.fill();
   ctx.fillStyle = '#fff';
   ctx.fillText(text, pos.x, y + 1);
+}
+
+// Mushroom by type: the artwork when loaded, otherwise the vector fallback.
+// (x, y) and s match the vector version: stem base ~y + 0.42s, ~1.3s tall.
+function drawShroom(type, x, y, s, alpha) {
+  var im = ART.mushrooms[type];
+  if (!artReady(im)) return drawMushroom(x, y, s, C.MUSHROOMS[type].color, alpha);
+  var k = (s * 1.3) / Math.max(im.naturalWidth, im.naturalHeight);
+  var w = im.naturalWidth * k, h = im.naturalHeight * k;
+  ctx.save();
+  if (alpha !== undefined) ctx.globalAlpha *= alpha;
+  ctx.drawImage(im, x - w / 2, y + s * 0.42 - h, w, h);
+  ctx.restore();
 }
 
 function drawMushroom(x, y, s, color, alpha) {
