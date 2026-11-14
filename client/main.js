@@ -239,7 +239,7 @@ network.on('disconnect', function () {
   clearTimeout(backTimer); clearTimeout(resultTimer);
   state = null; motion.reset(); lastSent = '';
   setMode('lobby');
-  $('lobbyMsg').textContent = 'Bağlantı kesildi, yeniden bağlanılıyor…';
+  if (!kicked) $('lobbyMsg').textContent = 'Bağlantı kesildi, yeniden bağlanılıyor…';
 });
 
 network.on('lobby:update', function (data) {

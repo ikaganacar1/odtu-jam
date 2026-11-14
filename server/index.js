@@ -85,6 +85,7 @@ io.on('connection', (socket) => {
 
   socket.on('join', (data = {}) => {
     if (!isPayload(data) || (data.name !== undefined && typeof data.name !== 'string')) return;
+    if (game && game.players.has(socket.id)) return;
     const token = cleanToken(data.token);
     if (game && token && game.rejoin(token, socket.id)) {
       // back into the running round with the same player, crate and stats

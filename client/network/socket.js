@@ -6,9 +6,9 @@ class NetworkManager {
 
   connect() {
     // Detect base path from current URL for subpath deployments
-    var base = window.location.pathname.split('/').slice(0, -1).filter(Boolean);
-    var socketPath = (base.length ? '/' + base[0] : '') + '/socket.io';
-    this.socket = io({ path: socketPath, transports: ['websocket', 'polling'] });
+    var base = window.location.pathname.split('/').slice(0, -1).join('/');
+    var socketPath = base + '/socket.io';
+    this.socket = io({ path: socketPath, transports: ['websocket', 'polling'], tryAllTransports: true });
     // attach handlers registered with on() before the socket existed
     for (const [event, callbacks] of this.listeners) {
       for (const cb of callbacks) this.socket.on(event, cb);
