@@ -164,6 +164,8 @@ Elle çizilmiş görseller `client/assets/` içinde (kırpılmış ve küçült�
 | `grass.webp` | Harita zemini (aynalanmış, dikişsiz döşenen karo) |
 | `logo-mushroom.webp` | Lobideki logo |
 
+Henüz görseli olmayan öğeler (oyuncular, kasa ve kasa alanı, çamur, taşlar, çiçekler, haritanın orman kenarı, merkez alan) kodla, çizerin tarzına benzetilerek çiziliyor: yumuşak ışık-gölge geçişleri, toprak tonları, sert siyah kontur yok, her şeyin altında yumuşak gölge. Bu çizimler `client/main.js` içindeki `paintBall`, `softShadow`, `blobPath` ve `getCrateSprite` yardımcılarını kullanıyor; çizer yeni görsel verdikçe tek tek görselle değiştirilebilir.
+
 Görsel yüklenemezse oyun eski kod çizimine geri döner. Mantar renkleri (`shared/constants.js` → `MUSHROOMS.*.color`; etki halkası, noktalar) görsellere uyduruldu. Yeni görsel eklerken kenarlardaki boşluğu kırpıp küçültün; kaynak dosyalar çok büyük (2360×1640).
 
 ## Teknik yapı

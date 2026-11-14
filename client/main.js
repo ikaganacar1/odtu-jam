@@ -1034,14 +1034,25 @@ function drawMap(t) {
   for (var m = 0; m < terrain.muds.length; m++) {
     var mud = terrain.muds[m];
     if (!inView(mud.x, mud.y, mud.r)) continue;
-    ctx.fillStyle = '#5b3a1a';
-    ctx.beginPath(); ctx.ellipse(mud.x, mud.y, mud.r, mud.r * 0.86, 0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#6f4824';
-    ctx.beginPath(); ctx.ellipse(mud.x - mud.r * 0.15, mud.y - mud.r * 0.1, mud.r * 0.7, mud.r * 0.55, 0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    for (var b = 0; b < 4; b++) {
-      var ba = b * 1.7 + mud.x * 0.01;
-      ctx.beginPath(); ctx.arc(mud.x + Math.cos(ba) * mud.r * 0.45, mud.y + Math.sin(ba) * mud.r * 0.4, 8 + b * 2, 0, Math.PI * 2); ctx.fill();
+    // painted mud: irregular wet blob, darker toward the middle, soft rim, glints
+    var seed = mud.x * 0.013 + mud.y * 0.007;
+    blobPath(mud.x, mud.y, mud.r * 1.06, seed, 0.12, 0.86);
+    ctx.fillStyle = 'rgba(60,38,18,0.35)';
+    ctx.fill();
+    blobPath(mud.x, mud.y, mud.r, seed + 3, 0.1, 0.86);
+    var mg = ctx.createRadialGradient(mud.x - mud.r * 0.2, mud.y - mud.r * 0.25, mud.r * 0.1, mud.x, mud.y, mud.r);
+    mg.addColorStop(0, '#7a5530');
+    mg.addColorStop(0.6, '#5e3e1f');
+    mg.addColorStop(1, '#4a2f16');
+    ctx.fillStyle = mg;
+    ctx.fill();
+    for (var b = 0; b < 5; b++) {
+      var ba = hash01(seed + b) * Math.PI * 2, bd = hash01(seed + b + 9) * 0.55;
+      var bx = mud.x + Math.cos(ba) * mud.r * bd, by = mud.y + Math.sin(ba) * mud.r * bd * 0.86;
+      ctx.fillStyle = 'rgba(35,22,10,0.28)';
+      ctx.beginPath(); ctx.ellipse(bx, by, 9 + b * 3, 6 + b * 2, ba, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,236,200,0.16)';
+      ctx.beginPath(); ctx.ellipse(bx - 3, by - 3, 4 + b, 2 + b * 0.6, -0.5, 0, Math.PI * 2); ctx.fill();
     }
   }
 
@@ -1060,32 +1071,74 @@ function drawMap(t) {
       ctx.moveTo(d.x + 7 * d.s, d.y); ctx.lineTo(d.x + 10 * d.s, d.y - 12 * d.s);
       ctx.stroke();
     } else if (d.kind === 'stone') {
-      ctx.fillStyle = 'rgba(30, 41, 22, 0.45)';
-      ctx.beginPath(); ctx.ellipse(d.x, d.y, 14 * d.s, 9 * d.s, 0, 0, Math.PI * 2); ctx.fill();
+      // small painted pebble
+      softShadow(d.x + 2, d.y + 5 * d.s, 14 * d.s, 5 * d.s, 0.3);
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.scale(1, 0.68);
+      paintBall(0, 0, 13 * d.s, d.c < 0.5 ? '#8a8270' : '#7d7563', 0.35, 0.35);
+      ctx.restore();
     } else {
-      ctx.fillStyle = d.c < 0.5 ? '#fef08a' : '#fbcfe8';
-      ctx.beginPath(); ctx.arc(d.x, d.y, 4 * d.s, 0, Math.PI * 2); ctx.fill();
+      // tiny five-petal flower
+      var petal = d.c < 0.33 ? '#f4e6a1' : d.c < 0.66 ? '#f2bccb' : '#e9e4f5';
+      ctx.fillStyle = petal;
+      for (var pi = 0; pi < 5; pi++) {
+        var pa = pi / 5 * Math.PI * 2 + d.c * 3;
+        ctx.beginPath(); ctx.arc(d.x + Math.cos(pa) * 3.4 * d.s, d.y + Math.sin(pa) * 3.4 * d.s, 2.6 * d.s, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#d9962e';
+      ctx.beginPath(); ctx.arc(d.x, d.y, 1.8 * d.s, 0, Math.PI * 2); ctx.fill();
     }
   }
 
   // central hotspot with countdown to its next mushroom
   if (inView(0, 0, C.HOT_RADIUS + 60)) {
-    ctx.fillStyle = state.rush ? 'rgba(250, 204, 21, 0.22)' : 'rgba(250, 204, 21, 0.12)';
-    ctx.beginPath(); ctx.arc(0, 0, C.HOT_RADIUS, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.75)';
-    ctx.lineWidth = 6;
-    ctx.setLineDash([22, 14]);
-    ctx.lineDashOffset = -t / 40;
+    // a warm, sunlit clearing rather than a hard ring
+    var hg = ctx.createRadialGradient(0, 0, C.HOT_RADIUS * 0.1, 0, 0, C.HOT_RADIUS * 1.08);
+    hg.addColorStop(0, state.rush ? 'rgba(255,214,120,0.34)' : 'rgba(255,220,140,0.24)');
+    hg.addColorStop(0.8, state.rush ? 'rgba(255,200,90,0.18)' : 'rgba(255,210,120,0.1)');
+    hg.addColorStop(1, 'rgba(255,210,120,0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(0, 0, C.HOT_RADIUS * 1.08, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 228, 150, 0.7)';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([2, 16]);
+    ctx.lineDashOffset = -t / 60;
     ctx.beginPath(); ctx.arc(0, 0, C.HOT_RADIUS, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
     ctx.lineDashOffset = 0;
+    ctx.lineCap = 'butt';
     var capFull = state.mushroomCap && state.mushroomTotal >= state.mushroomCap;
     outlinedText(capFull ? 'bitti' : state.hotNextIn + 's', 0, -C.HOT_RADIUS - 16, worldFont(14, 26), '#fde047', '🍄');
   }
 
-  ctx.strokeStyle = '#2b4a0e';
-  ctx.lineWidth = 14;
-  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+  // edge of the clearing: a soft shade falling into the forest, with loose
+  // clumps of dark foliage (two irregular rows) instead of a hard line
+  var rim = ctx.createRadialGradient(0, 0, R - 70, 0, 0, R + 90);
+  rim.addColorStop(0, 'rgba(12,22,8,0)');
+  rim.addColorStop(0.45, 'rgba(12,22,8,0.45)');
+  rim.addColorStop(1, 'rgba(10,16,7,0.95)');
+  ctx.fillStyle = rim;
+  ctx.beginPath(); ctx.arc(0, 0, R + 90, 0, Math.PI * 2); ctx.fill();
+  for (var row = 0; row < 2; row++) {
+    var n = Math.round(R * Math.PI * 2 / (row ? 70 : 55));
+    for (var e = 0; e < n; e++) {
+      var key = e * 2 + row * 1000;
+      var ea = (e + hash01(key * 1.7) * 0.8) / n * Math.PI * 2;
+      var er = R + (row ? 46 : 14) + hash01(key * 3.1) * 22;
+      var ex = Math.cos(ea) * er, ey = Math.sin(ea) * er;
+      if (!inView(ex, ey, 80)) continue;
+      var size = (row ? 38 : 26) + hash01(key * 5.7) * 22;
+      var tone = ['#2a4220', '#22381a', '#30492a'][(e + row) % 3];
+      blobPath(ex, ey, size, key * 1.9, 0.22, 0.85);
+      var lg = ctx.createRadialGradient(ex - size * 0.3, ey - size * 0.4, size * 0.1, ex, ey, size * 1.05);
+      lg.addColorStop(0, shade(tone, row ? 0.12 : 0.22, 0.95));
+      lg.addColorStop(1, shade(tone, -0.25, 0.85));
+      ctx.fillStyle = lg;
+      ctx.fill();
+    }
+  }
 }
 
 function drawBushes(viewer) {
@@ -1098,6 +1151,7 @@ function drawBushes(viewer) {
     ctx.globalAlpha = mine ? 0.45 : 1;
     var art = ART.bushes[i % ART.bushes.length];
     if (artReady(art)) {
+      softShadow(b.x, b.y + b.r * 0.72, b.r * 1.15, b.r * 0.34, 0.4);
       var bw = b.r * 2.5, bh = bw * art.naturalHeight / art.naturalWidth;
       ctx.drawImage(art, b.x - bw / 2, b.y + b.r * 0.85 - bh, bw, bh);
       ctx.globalAlpha = 1;
@@ -1129,16 +1183,21 @@ function drawCrates(t) {
     var mine = c.members.indexOf(network.id) >= 0;
 
     ctx.globalAlpha = active ? 1 : 0.5;
-    ctx.fillStyle = hexA(c.color, 0.18);
-    ctx.strokeStyle = c.color;
-    ctx.lineWidth = mine ? 6 : 4;
-    ctx.setLineDash([14, 10]);
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, C.CRATE_RADIUS, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    // zone: a soft team-coloured pool that fades out at the edge + a light dotted rim
+    var zg = ctx.createRadialGradient(c.x, c.y, C.CRATE_RADIUS * 0.2, c.x, c.y, C.CRATE_RADIUS);
+    zg.addColorStop(0, shade(c.color, 0.1, 0.08));
+    zg.addColorStop(0.75, shade(c.color, 0.1, mine ? 0.34 : 0.26));
+    zg.addColorStop(1, shade(c.color, 0.1, 0));
+    ctx.fillStyle = zg;
+    ctx.beginPath(); ctx.arc(c.x, c.y, C.CRATE_RADIUS, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = shade(c.color, 0.25, mine ? 0.85 : 0.6);
+    ctx.lineWidth = mine ? 4 : 3;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([1, 11]);
+    ctx.beginPath(); ctx.arc(c.x, c.y, C.CRATE_RADIUS - 3, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
     ctx.lineDashOffset = 0;
+    ctx.lineCap = 'butt';
     drawLeaderGlow(c, t);
 
     // box + stored mushrooms squash when a mushroom lands in / leaves the crate
@@ -1150,16 +1209,15 @@ function drawCrates(t) {
 
     // wooden box
     var s = 64;
-    ctx.fillStyle = '#92400e';
-    roundRect(c.x - s / 2, c.y - s / 2, s, s, 6);
-    ctx.fill();
-    ctx.strokeStyle = '#451a03';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(c.x - s / 2, c.y - s / 6); ctx.lineTo(c.x + s / 2, c.y - s / 6);
-    ctx.moveTo(c.x - s / 2, c.y + s / 6); ctx.lineTo(c.x + s / 2, c.y + s / 6);
-    ctx.stroke();
+    softShadow(c.x, c.y + s * 0.45, s * 0.62, s * 0.2, 0.45);
+    var sprite = getCrateSprite();
+    if (sprite) {
+      ctx.drawImage(sprite, c.x - s * 0.62, c.y - s * 0.62, s * 1.24, s * 1.24);
+    } else {
+      ctx.fillStyle = '#92400e';
+      roundRect(c.x - s / 2, c.y - s / 2, s, s, 6);
+      ctx.fill();
+    }
 
     // stored mushrooms (top of the stack is stolen first): an arc of icons for
     // small win counts, a segmented bar for big team crates so it stays readable
@@ -1216,10 +1274,7 @@ function drawGroundMushrooms(t, from) {
       alpha = 0.45 + 0.55 * Math.abs(Math.sin(t / (m.rot < 2000 ? 70 : 150)));
       bob = 0;
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.beginPath();
-    ctx.ellipse(m.x, m.y + size * 0.4, 22 * size / 56, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
+    softShadow(m.x, m.y + size * 0.4, 24 * size / 56, 7, 0.4 * alpha);
     drawShroom(m.type, m.x, m.y + bob, size, alpha);
   }
 }
@@ -1283,10 +1338,9 @@ function drawPlayers(t, from, viewer) {
     // ghost: I see myself as a shimmering see-through figure
     ctx.globalAlpha = ghost ? 0.3 + 0.18 * Math.sin(t / 90) : p.away ? 0.4 : 1;
 
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath();
-    ctx.ellipse(pos.x, pos.y + R * 0.85, R * 0.9, R * 0.35, 0, 0, Math.PI * 2);
-    ctx.fill();
+    softShadow(pos.x, pos.y + R * 0.85, R * 1.05, R * 0.4, 0.4);
+    // me: a soft glow on the ground instead of a hard white outline
+    if (isMe) softShadowColor(pos.x, pos.y + R * 0.6, R * 1.5, R * 0.6, color, 0.55);
 
     // effect ring
     var types = Object.keys(p.effects);
@@ -1311,24 +1365,31 @@ function drawPlayers(t, from, viewer) {
     if (p.dashing) { ctx.rotate(p.angle); ctx.scale(1.35, 0.78); ctx.rotate(-p.angle); }
     ctx.rotate(wob);
     if (flashing) ctx.scale(1.18, 0.85);
-    ctx.fillStyle = flashing ? '#fff' : color;
-    ctx.strokeStyle = isMe ? '#fff' : 'rgba(0,0,0,0.5)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(0, 0, R, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    // painted body: lit from top-left, soft darker rim, small highlight
+    if (flashing) {
+      ctx.fillStyle = '#fffaf0';
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+    } else {
+      paintBall(0, 0, R, color, 0.38, 0.38);
+      ctx.strokeStyle = shade(color, -0.5, 0.45);
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, R - 1, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.beginPath(); ctx.ellipse(-R * 0.38, -R * 0.5, R * 0.32, R * 0.18, -0.6, 0, Math.PI * 2); ctx.fill();
+    }
 
     var look = p.moving ? p.angle : Math.PI / 2;
     var lx = Math.cos(look) * 4, ly = Math.sin(look) * 4;
     for (var s = -1; s <= 1; s += 2) {
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(s * 8, -4, 6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#111';
+      ctx.fillStyle = '#fbf6ea';
+      ctx.beginPath(); ctx.ellipse(s * 8, -4, 5.5, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2b2118';
       if (flashing || stunned) {
         ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('x', s * 8, 0);
       } else {
-        ctx.beginPath(); ctx.arc(s * 8 + lx * 0.6, -4 + ly * 0.6, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(s * 8 + lx * 0.6, -3.5 + ly * 0.6, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        ctx.beginPath(); ctx.arc(s * 8 + lx * 0.6 - 1, -4.6 + ly * 0.6, 1, 0, Math.PI * 2); ctx.fill();
       }
     }
     ctx.restore();
@@ -1430,6 +1491,128 @@ function drawWorldHint(hint, me) {
   ctx.fill();
   ctx.fillStyle = '#fff';
   ctx.fillText(text, pos.x, y + 1);
+}
+
+// ---------------------------------------------------------------- painterly helpers
+// Code-drawn elements follow the artist's style: soft light/shade gradients,
+// warm earthy colours, no hard black outlines. (Radial gradients only.)
+
+// Lighten (amt > 0) or darken (amt < 0) a #rrggbb colour; returns rgba().
+function shade(hex, amt, alpha) {
+  var n = parseInt(hex.slice(1), 16);
+  var r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  var t = amt < 0 ? 0 : 255, k = Math.abs(amt);
+  r = Math.round(r + (t - r) * k); g = Math.round(g + (t - g) * k); b = Math.round(b + (t - b) * k);
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + (alpha === undefined ? 1 : alpha) + ')';
+}
+
+// Soft coloured glow on the ground (e.g. under my own character).
+function softShadowColor(x, y, rx, ry, hex, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, ry / rx);
+  var g = ctx.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx);
+  g.addColorStop(0, shade(hex, 0.2, alpha));
+  g.addColorStop(1, shade(hex, 0, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// Soft, feathered elliptical shadow.
+function softShadow(x, y, rx, ry, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1, ry / rx);
+  var g = ctx.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx);
+  g.addColorStop(0, 'rgba(20,14,6,' + alpha + ')');
+  g.addColorStop(1, 'rgba(20,14,6,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// Fill a circle with a lit-from-top-left volume gradient.
+function paintBall(x, y, r, base, light, dark) {
+  var g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05);
+  g.addColorStop(0, shade(base, light));
+  g.addColorStop(0.55, shade(base, 0));
+  g.addColorStop(1, shade(base, -dark));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+}
+
+// Deterministic 0..1 noise from a number (stable shapes frame to frame).
+function hash01(n) {
+  var x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+// Irregular, smooth blob path (mud, rim bushes) around (x, y): random radii
+// joined with quadratic curves through the midpoints, so no visible corners.
+function blobPath(x, y, r, seed, wobble, squash) {
+  var pts = 12, P = [];
+  for (var i = 0; i < pts; i++) {
+    var a = i / pts * Math.PI * 2;
+    var rr = r * (1 - wobble + wobble * 2 * hash01(seed + i * 7.3));
+    P.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr * (squash || 1)]);
+  }
+  ctx.beginPath();
+  var mid = function (p, q) { return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
+  var m0 = mid(P[pts - 1], P[0]);
+  ctx.moveTo(m0[0], m0[1]);
+  for (var j = 0; j < pts; j++) {
+    var m = mid(P[j], P[(j + 1) % pts]);
+    ctx.quadraticCurveTo(P[j][0], P[j][1], m[0], m[1]);
+  }
+  ctx.closePath();
+}
+
+// Wooden crate, painted once into an offscreen sprite and reused.
+var crateSprite = null;
+function getCrateSprite() {
+  if (crateSprite) return crateSprite;
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  var S = 128;
+  var cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  var g2 = cv.getContext && cv.getContext('2d');
+  if (!g2 || !g2.fillRect) return null;
+  var prev = ctx; ctx = g2;            // reuse the helpers on the sprite canvas
+  try {
+    var m = 10, w = S - m * 2, plank = w / 3;
+    for (var i = 0; i < 3; i++) {
+      var y = m + i * plank;
+      var base = ['#9a6532', '#8c5a2b', '#a06a36'][i];
+      var gr = ctx.createRadialGradient(S * 0.35, y + plank * 0.3, 4, S * 0.5, y + plank * 0.5, w * 0.75);
+      gr.addColorStop(0, shade(base, 0.18));
+      gr.addColorStop(1, shade(base, -0.25));
+      ctx.fillStyle = gr;
+      ctx.fillRect(m, y, w, plank - 3);
+      // wood grain
+      ctx.strokeStyle = 'rgba(60,35,15,0.25)';
+      ctx.lineWidth = 1.5;
+      for (var k = 0; k < 3; k++) {
+        var gy = y + 6 + k * (plank - 12) / 2 + (hash01(i * 10 + k) - 0.5) * 4;
+        ctx.beginPath(); ctx.moveTo(m + 6, gy); ctx.quadraticCurveTo(S / 2, gy + (hash01(i + k) - 0.5) * 6, S - m - 6, gy); ctx.stroke();
+      }
+    }
+    // dark frame posts + soft edge
+    ctx.fillStyle = 'rgba(70,40,18,0.85)';
+    ctx.fillRect(m, m, 9, w); ctx.fillRect(S - m - 9, m, 9, w);
+    ctx.strokeStyle = 'rgba(55,32,14,0.55)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(m + 1, m + 1, w - 2, w - 2);
+    // nails
+    ctx.fillStyle = 'rgba(210,200,180,0.75)';
+    [[m + 4.5, m + 8], [m + 4.5, S - m - 8], [S - m - 4.5, m + 8], [S - m - 4.5, S - m - 8]].forEach(function (n) {
+      ctx.beginPath(); ctx.arc(n[0], n[1], 2.2, 0, Math.PI * 2); ctx.fill();
+    });
+  } finally {
+    ctx = prev;
+  }
+  crateSprite = cv;
+  return cv;
 }
 
 // Mushroom by type: the artwork when loaded, otherwise the vector fallback.
