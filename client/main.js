@@ -914,7 +914,26 @@ function buildDecor(radius) {
     for (var e = 0; e < n; e++) {
       var ha = (e + rnd() * 0.6) / n * Math.PI * 2;
       var hr = radius + (row ? 95 : 32) + rnd() * 18;
-      hedge.push({ x: Math.cos(ha) * hr, y: Math.sin(ha) * hr, r: (row ? 70 : 52) + rnd() * 18, img: rnd() < 0.5 ? 0 : 1, flip: rnd() < 0.5 });
+      hedge.push({ x: Math.cos(ha) * hr, y: Math.sin(ha) * hr, r: (row ? 70 : 52) + rnd() * 18, img: rnd() < 0.5 ? 0 : 1, flip: rnd() < 0.5, tint: 0 });
+    }
+  }
+  // behind the hedge: a whole forest of bushes in different sizes and tones
+  // (jittered grid over a ring), so the map reads as a clearing in the woods
+  var FOREST_DEPTH = 1100, CELL = 120;
+  var outer = radius + FOREST_DEPTH;
+  for (var gx = -outer; gx <= outer; gx += CELL) {
+    for (var gy = -outer; gy <= outer; gy += CELL) {
+      var fx = gx + (rnd() - 0.5) * CELL * 0.9, fy = gy + (rnd() - 0.5) * CELL * 0.9;
+      var fd = Math.hypot(fx, fy);
+      if (fd < radius + 150 || fd > outer) { rnd(); rnd(); rnd(); rnd(); continue; }
+      var depth = (fd - radius) / FOREST_DEPTH;            // 0 at the hedge … 1 far away
+      var t = rnd();
+      hedge.push({
+        x: fx, y: fy,
+        r: 55 + depth * 45 + rnd() * 35,                    // bigger further out
+        img: rnd() < 0.5 ? 0 : 1, flip: rnd() < 0.5,
+        tint: t < 0.3 ? 0 : t < 0.55 ? 1 : t < 0.75 ? 2 : t < 0.9 ? 3 : 4,
+      });
     }
   }
   hedge.sort(function (a, b) { return a.y - b.y; });
@@ -1158,13 +1177,37 @@ function hedgeReady() {
 
 // Edge of the map: a hedge made of the bush artwork. Drawn under the
 // darkening of the outside, so it reads as shaded forest, not as hideable bushes.
+// Colour variants of the two bush images (drawn once into small canvases):
+// 0 original, 1 deep green, 2 olive, 3 blue-green, 4 autumn.
+var BUSH_TINTS = [null, 'rgba(20,60,25,0.38)', 'rgba(120,120,30,0.3)', 'rgba(25,85,80,0.32)', 'rgba(170,85,25,0.35)'];
+var bushTintCache = {};
+function bushSprite(imgIndex, tint) {
+  var img = ART.bushes[imgIndex];
+  if (!tint) return img;
+  var key = imgIndex + ':' + tint;
+  if (bushTintCache[key]) return bushTintCache[key];
+  if (typeof document === 'undefined' || !document.createElement) return img;
+  var w = 320, h = Math.round(w * img.naturalHeight / img.naturalWidth);
+  var cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  var g = cv.getContext && cv.getContext('2d');
+  if (!g || !g.drawImage) return img;
+  g.drawImage(img, 0, 0, w, h);
+  g.globalCompositeOperation = 'source-atop';   // tint only the bush, not the transparent background
+  g.fillStyle = BUSH_TINTS[tint];
+  g.fillRect(0, 0, w, h);
+  bushTintCache[key] = cv;
+  return cv;
+}
+
 function drawHedge() {
   if (!hedgeReady()) return;
   for (var i = 0; i < decor.hedge.length; i++) {
     var hb = decor.hedge[i];
     if (!inView(hb.x, hb.y, hb.r * 1.4)) continue;
-    var img = ART.bushes[hb.img];
-    var bw = hb.r * 2.5, bh = bw * img.naturalHeight / img.naturalWidth;
+    var art = ART.bushes[hb.img];
+    var img = bushSprite(hb.img, hb.tint);
+    var bw = hb.r * 2.5, bh = bw * art.naturalHeight / art.naturalWidth;
     ctx.save();
     ctx.translate(hb.x, hb.y + hb.r * 0.85 - bh / 2);
     if (hb.flip) ctx.scale(-1, 1);
