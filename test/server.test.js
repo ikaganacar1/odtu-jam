@@ -31,7 +31,7 @@ function waitFor(socket, event, predicate = () => true) {
   });
 }
 
-async function startServer(t) {
+async function startServer(t, { basePath = '' } = {}) {
   const probe = net.createServer();
   probe.listen(0, '127.0.0.1');
   await once(probe, 'listening');
@@ -40,7 +40,7 @@ async function startServer(t) {
 
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, PORT: String(port), APP_BASE_PATH: '' },
+    env: { ...process.env, PORT: String(port), APP_BASE_PATH: basePath },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });
@@ -67,7 +67,7 @@ async function startServer(t) {
     url: 'http://127.0.0.1:' + port,
     async connect(name) {
       const socket = io(this.url, {
-        transports: ['websocket'], reconnection: false, forceNew: true,
+        transports: ['websocket'], path: basePath + '/socket.io', reconnection: false, forceNew: true,
       });
       clients.push(socket);
       await waitFor(socket, 'connect');
@@ -210,11 +210,16 @@ test('prediction batches are acknowledged over Socket.IO and stale rounds cannot
   const initial = await start;
   assert.equal(typeof initial.roundId, 'string');
   assert(Number.isFinite(initial.serverTime));
+  let spectatorEvents = 0;
+  a.on('game:spectate', () => spectatorEvents++);
+  a.emit('join', { name: 'Repeated join' });
   const batch = { roundId: initial.roundId, intent: { angle: 0, moving: true },
     commands: [1, 2, 3].map(seq => ({ seq, angle: 0, moving: true })) };
   const acknowledged = waitFor(a, 'game:state', s => s.players[a.id].inputSeq === 3);
   a.emit('input', batch);
   const applied = await acknowledged;
+  assert.equal(spectatorEvents, 0);
+  assert.equal(applied.players[a.id].name, initial.players[a.id].name);
   assert(applied.serverTime > initial.serverTime);
   assert(applied.players[a.id].x > initial.players[a.id].x);
   const unchanged = waitFor(a, 'game:state', s => s.serverTime > applied.serverTime);
@@ -233,4 +238,16 @@ test('prediction batches are acknowledged over Socket.IO and stale rounds cannot
   a.emit('dash', { roundId: initial.roundId });
   assert.equal((await dashed).players[a.id].dashAngle, Math.PI / 2);
   assert.equal(server.child.exitCode, null);
+});
+
+
+test('nested base paths serve the game and accept Socket.IO connections', async (t) => {
+  const server = await startServer(t, { basePath: '/games/jam' });
+  assert.equal((await fetch(server.url + '/')).status, 404);
+  const page = await fetch(server.url + '/games/jam/');
+  assert.equal(page.status, 200);
+  const scripts = [...(await page.text()).matchAll(/<script[^>]+src="([^"]+)"/g)].map(m => m[1]);
+  for (const src of scripts) assert.equal((await fetch(server.url + '/games/jam/' + src)).status, 200, src);
+  const socket = await server.connect('Subpath player');
+  assert.equal(socket.connected, true);
 });

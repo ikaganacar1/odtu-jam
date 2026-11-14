@@ -191,3 +191,14 @@ test('dropping an item cancels its unfinished pickup animation', () => {
   c.fire('game:state', dropped); ctx.drawFlyers(201);
   assert.equal(ctx.flyers.length, 0); assert.equal(ctx.flyingTo.me, 0);
 });
+
+
+test('an admin kick keeps its explanation after the forced disconnect', () => {
+  const c = client();
+  c.fire('lobby:kicked');
+  const message = c.context.document.getElementById('lobbyMsg').textContent;
+  c.fire('disconnect');
+  assert.equal(c.context.document.getElementById('lobbyMsg').textContent, message);
+  assert.equal(c.context.document.getElementById('readyBtn').disabled, true);
+  assert.equal(c.context.mode, 'lobby');
+});

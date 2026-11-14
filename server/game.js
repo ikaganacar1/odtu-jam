@@ -172,6 +172,7 @@ class Game {
     }
     if (this.ended) return;
 
+    const actions = [];
     for (const [id, p] of this.players) {
       if (p.pendingAction && now - p.pendingAction.at > 500) p.pendingAction = null;
       // tackle counter decays one hit at a time
@@ -198,7 +199,7 @@ class Game {
             now - (count - i - 1) * Movement.STEP_MS, this);
           if (p.pendingAction && p.inputSeq >= p.pendingAction.seq) {
             p.pendingAction = null;
-            this.handleAction(id);
+            this.handleAction(id, undefined, actions);
             if (this.ended) return;
           }
         }
@@ -208,6 +209,11 @@ class Game {
       p.inBush = this.bushes.some((b) => dist(p.x, p.y, b.x, b.y) < b.r);
     }
 
+    // Resolve player-dependent interactions after everybody moved.
+    for (const action of actions) {
+      this.interact(action.id, Date.now(), action);
+      if (this.ended) return;
+    }
     this.broadcastState(now);
   }
 
@@ -330,7 +336,7 @@ class Game {
   // in (yours or someone else's) or drop on the ground. Empty-handed: pick up
   // from the ground, hit a nearby enemy carrier (TACKLE_HITS hits snatch it),
   // or steal from an enemy crate that nobody is defending.
-  handleAction(socketId, inputSeq) {
+  handleAction(socketId, inputSeq, afterMovement) {
     const p = this.players.get(socketId);
     if (!p || this.ended) return;
     const now = Date.now();
@@ -378,13 +384,22 @@ class Game {
       return;
     }
 
+    if (afterMovement) afterMovement.push({ id: socketId, x: p.x, y: p.y });
+    else this.interact(socketId, now, p);
+  }
+
+  interact(socketId, now, from) {
+    const p = this.players.get(socketId);
+    if (!p || this.ended || now < p.stunUntil) return;
+    if (this.endsAt && now >= this.endsAt) { this.endGame('timeout'); return; }
+    const st = this.stats.get(socketId);
     // 2. Hit the nearest enemy carrying a mushroom (hook pull on every hit)
     let target = null;
     let targetId = null;
     let targetDist = C.TACKLE_RANGE;
     for (const [id, o] of this.players) {
       if (id === socketId || !o.carrying || !this.isEnemy(p, o)) continue;
-      const d = dist(p.x, p.y, o.x, o.y);
+      const d = dist(from.x, from.y, o.x, o.y);
       if (d <= targetDist) { target = o; targetId = id; targetDist = d; }
     }
     if (target) {
@@ -407,22 +422,22 @@ class Game {
         });
       } else {
         // hook: yank the carrier toward the hitter (but not into them)
-        const d = dist(p.x, p.y, target.x, target.y);
+        const d = dist(from.x, from.y, target.x, target.y);
         const pull = Math.min(C.HOOK_PULL, Math.max(0, d - C.PLAYER_RADIUS * 2));
         if (d > 0) {
-          target.x += (p.x - target.x) / d * pull;
-          target.y += (p.y - target.y) / d * pull;
+          target.x += (from.x - target.x) / d * pull;
+          target.y += (from.y - target.y) / d * pull;
         }
         this.emitEvent({
           kind: 'hit', by: socketId, target: targetId, hits,
-          x: Math.round(target.x), y: Math.round(target.y), fx: Math.round(p.x), fy: Math.round(p.y),
+          x: Math.round(target.x), y: Math.round(target.y), fx: Math.round(from.x), fy: Math.round(from.y),
         });
       }
       return;
     }
 
     // 3. Steal from an enemy crate — only if none of its owners is defending it
-    const crate = this.crateAt(p);
+    const crate = this.crateAt(from);
     if (crate && crate.side !== p.side && crate.mushrooms.length && !this.isDefended(crate, now)) {
       const type = crate.mushrooms.pop();
       this.take(p, type);
@@ -612,6 +627,7 @@ class Game {
 
   // Move a disconnected player's slot to their new socket id.
   rejoin(token, newId) {
+    if (this.players.has(newId)) return false;
     const oldId = this.findAway(token);
     if (!oldId) return false;
     const p = this.players.get(oldId);

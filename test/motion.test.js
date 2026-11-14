@@ -417,3 +417,59 @@ test('an action executes at its sequence before later movement in the same tick'
   assert.equal(g.mushrooms.size, 0);
   assert.equal(p.inputSeq, 3);
 });
+
+
+test('queued hits use moved target positions independently of player iteration order', (t) => {
+  t.mock.method(Date, 'now', () => epoch + 50);
+  for (const reverse of [false, true]) {
+    const g = game();
+    Object.assign(g.players.get('other'), { x: 85, y: 0, vx: -C.PLAYER_SPEED, vy: 0, carrying: 'blind' });
+    if (reverse) g.players = new Map([...g.players].reverse());
+    g.handleInput('me', packet(g, [{ seq: 1, ...stop }], stop));
+    g.handleInput('other', packet(g, [1, 2, 3].map(seq => ({ seq, angle: Math.PI, moving: true })), { angle: Math.PI, moving: true }));
+    g.handleAction('me', 1); g.tick(.05, epoch + 50);
+    assert.equal(g.stats.get('me').hits, 1);
+    close(g.players.get('other').x, C.PLAYER_RADIUS * 2);
+    close(g.players.get('me').x, 0);
+  }
+});
+
+test('rejoining cannot overwrite an existing player or their stats and crate membership', (t) => {
+  t.mock.method(Date, 'now', () => epoch);
+  const g = game();
+  g.players.get('me').token = g.players.get('other').token = 'shared-token-123';
+  g.handleDisconnect('me');
+  const before = g.getFullState(epoch);
+  assert.equal(g.rejoin('shared-token-123', 'other'), false);
+  assert.deepEqual(g.getFullState(epoch), before);
+  assert.equal(g.stats.size, 2);
+  assert.equal(g.rejoin('shared-token-123', 'replacement'), true);
+  assert.equal(g.players.size, 2); assert.equal(g.stats.size, 2);
+  assert(g.players.has('other')); assert(g.players.has('replacement'));
+});
+
+
+for (const [type, expectedX] of [['speed', 14.76417824074074], ['slow', 11.739872685185183], ['reverse', 7.9594907407407405]]) {
+  test('pickup applies ' + type + ' to remaining movement in the same tick', (t) => {
+    t.mock.method(Date, 'now', () => epoch);
+    const g = game(), p = g.players.get('me');
+    p.vx = C.PLAYER_SPEED;
+    g.addGroundMushroom(type, 0, 0);
+    g.handleInput('me', packet(g, [1, 2, 3].map(seq => ({ seq, ...right }))));
+    g.handleAction('me', 1); g.tick(.05, epoch + 50);
+    assert.equal(p.carrying, type); close(p.x, expectedX);
+  });
+}
+
+test('queued hits also miss consistently when the target moves out of range', (t) => {
+  t.mock.method(Date, 'now', () => epoch + 50);
+  for (const reverse of [false, true]) {
+    const g = game();
+    Object.assign(g.players.get('other'), { x: 75, y: 0, vx: C.PLAYER_SPEED, vy: 0, carrying: 'blind' });
+    if (reverse) g.players = new Map([...g.players].reverse());
+    g.handleInput('me', packet(g, [{ seq: 1, ...stop }], stop));
+    g.handleInput('other', packet(g, [1, 2, 3].map(seq => ({ seq, ...right }))));
+    g.handleAction('me', 1); g.tick(.05, epoch + 50);
+    assert.equal(g.stats.get('me').hits, 0); close(g.players.get('other').x, 88);
+  }
+});
