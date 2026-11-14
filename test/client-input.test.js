@@ -202,3 +202,23 @@ test('an admin kick keeps its explanation after the forced disconnect', () => {
   assert.equal(c.context.document.getElementById('readyBtn').disabled, true);
   assert.equal(c.context.mode, 'lobby');
 });
+
+test('a movement backlog is sent in chunks the server accepts', () => {
+  const c = client();
+  const m = c.context.motion;
+  // e.g. the send interval was starved while frames kept predicting
+  const backlog = Array.from({ length: 40 }, (_, i) => ({ seq: m.seq + i + 1, angle: 0, moving: true }));
+  m.seq += 40; m.pending.push(...backlog); m.unsent.push(...backlog);
+  c.sent.length = 0;
+  c.context.sendMovement(true);
+  const inputs = c.sent.filter((e) => e.event === 'input');
+  assert.equal(inputs.length, 2);
+  for (const e of inputs) assert.ok(e.data.commands.length <= 32, 'chunk of ' + e.data.commands.length);
+  const seqs = inputs.flatMap((e) => e.data.commands.map((x) => x.seq));
+  assert.ok(seqs.length >= 40);
+  for (let i = 1; i < seqs.length; i++) assert.ok(seqs[i] > seqs[i - 1], 'commands stay in order');
+  // and the server accepts both messages
+  const g = new Game({ emit() {} }, [['me', { name: 'Me' }], ['other', { name: 'Other' }]], () => {});
+  for (const e of inputs) g.handleInput('me', Object.assign({}, e.data, { roundId: g.roundId }));
+  assert.equal(g.players.get('me').receivedInputSeq, seqs[seqs.length - 1]);
+});

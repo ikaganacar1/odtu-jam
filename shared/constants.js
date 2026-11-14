@@ -43,6 +43,11 @@ const CONSTANTS = {
   // Actions
   PICKUP_RANGE: 45,            // distance from player edge to mushroom center
   ACTION_COOLDOWN: 200,        // ms between action presses
+  // Client prediction: how the server catches up after a network stall
+  INPUT_BUDGET_MAX: 1.5,       // s of movement time the server may owe a player after a stall
+  INPUT_CATCHUP: 3,            // a lagging input queue drains up to this many times real time
+  MAX_PENDING_ACTIONS: 3,      // action presses waiting for the movement they were sent after
+  ACTION_MAX_WAIT: 2000,       // ms; after this a waiting press runs at the current position (never dropped)
   TACKLE_RANGE: 80,            // center-to-center distance to hit a carrier
   TACKLE_HITS: 3,              // hits needed to snatch a carried mushroom
   TACKLE_DECAY: 1000,          // ms without a hit before the counter drops by one (2 → 1 → 0)

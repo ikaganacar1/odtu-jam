@@ -77,7 +77,7 @@ class Game {
         dashStartedAt: 0, dashUntil: 0, dashAngle: 0, dashReadyAt: 0, dashHit: false,
         inBush: false,
         inputSeq: 0, receivedInputSeq: 0, inputQueue: [], inputBudget: 0,
-        predicting: false, intent: null, pendingAction: null,
+        predicting: false, intent: null, pendingActions: [],
       });
       const s = { name, slot, side };
       for (const key of STAT_KEYS) s[key] = 0;
@@ -174,7 +174,12 @@ class Game {
 
     const actions = [];
     for (const [id, p] of this.players) {
-      if (p.pendingAction && now - p.pendingAction.at > 500) p.pendingAction = null;
+      // a press whose movement never arrived still happens (at the current position)
+      while (p.pendingActions.length && now - p.pendingActions[0].at > C.ACTION_MAX_WAIT) {
+        p.pendingActions.shift();
+        this.handleAction(id, undefined, actions, true);
+        if (this.ended) return;
+      }
       // tackle counter decays one hit at a time
       if (p.tackle && now - p.tackle.at >= C.TACKLE_DECAY) {
         p.tackle.hits--;
@@ -187,9 +192,14 @@ class Game {
       if (dashDt && !p.dashHit) this.checkDashHit(id, p, now, ox, oy);
       if (p.predicting) {
         // Movement time is granted by the server clock, never by message count.
-        p.inputBudget = Math.min(0.1, p.inputBudget + dt);
+        // Time that passed while nothing arrived (a network stall) is owed, up to
+        // INPUT_BUDGET_MAX, and a backlog drains at up to INPUT_CATCHUP x real
+        // time, so one hiccup no longer leaves this player permanently behind.
+        const STEP = Movement.STEP_MS / 1000;
+        p.inputBudget = Math.min(C.INPUT_BUDGET_MAX, p.inputBudget + dt);
         const count = Math.min(p.inputQueue.length,
-          Math.floor((p.inputBudget + 1e-9) / (Movement.STEP_MS / 1000)));
+          Math.floor((p.inputBudget + 1e-9) / STEP),
+          Math.max(1, Math.floor((dt * C.INPUT_CATCHUP + 1e-9) / STEP)));
         for (let i = 0; i < count; i++) {
           const command = p.inputQueue.shift();
           p.angle = command.angle; p.moving = command.moving;
@@ -197,9 +207,9 @@ class Game {
           p.inputBudget -= Movement.STEP_MS / 1000;
           if (!dashDt) Movement.step(p, command, Movement.STEP_MS / 1000,
             now - (count - i - 1) * Movement.STEP_MS, this);
-          if (p.pendingAction && p.inputSeq >= p.pendingAction.seq) {
-            p.pendingAction = null;
-            this.handleAction(id, undefined, actions);
+          while (p.pendingActions.length && p.inputSeq >= p.pendingActions[0].seq) {
+            p.pendingActions.shift();
+            this.handleAction(id, undefined, actions, true);
             if (this.ended) return;
           }
         }
@@ -336,17 +346,29 @@ class Game {
   // in (yours or someone else's) or drop on the ground. Empty-handed: pick up
   // from the ground, hit a nearby enemy carrier (TACKLE_HITS hits snatch it),
   // or steal from an enemy crate that nobody is defending.
-  handleAction(socketId, inputSeq, afterMovement) {
+  // `queued` = a press accepted earlier that is now being executed (its
+  // cooldown was checked when it was pressed).
+  handleAction(socketId, inputSeq, afterMovement, queued) {
     const p = this.players.get(socketId);
     if (!p || this.ended) return;
     const now = Date.now();
     if (this.endsAt && now >= this.endsAt) { this.endGame('timeout'); return; }
-    if (now - p.lastActionAt < C.ACTION_COOLDOWN || now < p.stunUntil) return;
-    if (inputSeq !== undefined) {
-      if (!Number.isSafeInteger(inputSeq) || inputSeq < 0 || inputSeq > p.receivedInputSeq || p.pendingAction) return;
-      if (inputSeq > p.inputSeq) { p.pendingAction = { seq: inputSeq, at: now }; return; }
+    if (now < p.stunUntil) return;
+    if (!queued) {
+      if (now - p.lastActionAt < C.ACTION_COOLDOWN) return;
+      if (inputSeq !== undefined) {
+        if (!Number.isSafeInteger(inputSeq) || inputSeq < 0 || inputSeq > p.receivedInputSeq) return;
+        // Wait for the movement this press was sent after; presses stay in order.
+        if (inputSeq > p.inputSeq || p.pendingActions.length) {
+          if (p.pendingActions.length >= C.MAX_PENDING_ACTIONS) return;
+          const last = p.pendingActions[p.pendingActions.length - 1];
+          p.pendingActions.push({ seq: Math.max(inputSeq, last ? last.seq : 0), at: now });
+          p.lastActionAt = now;
+          return;
+        }
+      }
+      p.lastActionAt = now;
     }
-    p.lastActionAt = now;
     const st = this.stats.get(socketId);
 
     if (p.carrying) {
@@ -498,9 +520,14 @@ class Game {
         p.inputQueue.push({ seq: c.seq, angle: c.angle, moving: c.moving });
         p.receivedInputSeq = c.seq;
       }
-      // Bound memory after a long stalled connection. Dropped movement is not simulated.
+      // Bound memory after a very long stall (beyond what INPUT_BUDGET_MAX can repay).
       while (p.inputQueue.length > 120) p.inputSeq = p.inputQueue.shift().seq;
-      if (p.pendingAction && p.pendingAction.seq <= p.inputSeq) p.pendingAction = null;
+      // presses whose movement was skipped by that bound still happen
+      while (p.pendingActions.length && p.pendingActions[0].seq <= p.inputSeq) {
+        p.pendingActions.shift();
+        this.handleAction(socketId, undefined, undefined, true);
+        if (this.ended) return;
+      }
       return;
     }
     if (p.predicting) return;
@@ -609,7 +636,7 @@ class Game {
       p.awayUntil = Date.now() + C.RECONNECT_WINDOW * 1000;
       p.moving = false;
       p.vx = p.vy = 0;
-      p.inputQueue = []; p.inputBudget = 0; p.intent = null; p.pendingAction = null;
+      p.inputQueue = []; p.inputBudget = 0; p.intent = null; p.pendingActions = [];
       p.tackle = null;
       p.dashUntil = 0;
       this.emitEvent({ kind: 'away', name: p.name, slot: p.slot, seconds: C.RECONNECT_WINDOW });
@@ -634,7 +661,7 @@ class Game {
     p.awayUntil = 0;
     p.lastActionAt = 0;
     p.inputSeq = p.receivedInputSeq = 0;
-    p.inputQueue = []; p.inputBudget = 0; p.predicting = false; p.intent = null;
+    p.inputQueue = []; p.inputBudget = 0; p.predicting = false; p.intent = null; p.pendingActions = [];
     const rename = (map) => new Map([...map].map(([k, v]) => [k === oldId ? newId : k, v]));
     this.players = rename(this.players);
     this.stats = rename(this.stats);
