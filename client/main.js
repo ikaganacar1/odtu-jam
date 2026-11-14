@@ -865,7 +865,19 @@ function buildDecor(radius) {
     var k = rnd();
     items.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, kind: k < 0.6 ? 'grass' : k < 0.85 ? 'stone' : 'flower', s: 0.7 + rnd() * 0.8, c: rnd() });
   }
-  return { radius: radius, items: items };
+  // a hedge of the bush artwork around the edge of the map (two loose rows),
+  // sorted top to bottom so lower bushes overlap the ones behind them
+  var hedge = [];
+  for (var row = 0; row < 2; row++) {
+    var n = Math.round(radius * Math.PI * 2 / (row ? 120 : 80));
+    for (var e = 0; e < n; e++) {
+      var ha = (e + rnd() * 0.6) / n * Math.PI * 2;
+      var hr = radius + (row ? 95 : 32) + rnd() * 18;
+      hedge.push({ x: Math.cos(ha) * hr, y: Math.sin(ha) * hr, r: (row ? 70 : 52) + rnd() * 18, img: rnd() < 0.5 ? 0 : 1, flip: rnd() < 0.5 });
+    }
+  }
+  hedge.sort(function (a, b) { return a.y - b.y; });
+  return { radius: radius, items: items, hedge: hedge };
 }
 
 // ---------------------------------------------------------------- rendering
@@ -1004,8 +1016,9 @@ function inView(x, y, pad) {
 
 function drawMap(t) {
   var R = state.mapRadius;
-  ctx.fillStyle = '#1f2e12';
-  ctx.beginPath(); ctx.arc(0, 0, R + 40, 0, Math.PI * 2); ctx.fill();
+  // visible world rectangle (with margin for shake)
+  var hw = view.w / 2 / cam.scale + 200, hh = view.h / 2 / cam.scale + 200;
+  var vx = cam.x - hw, vy = cam.y - hh, vw = hw * 2, vh = hh * 2;
   // ground: the grass texture tiled across the map (pattern in world units),
   // with a soft darkening toward the edge; plain gradient until it loads
   if (!grassPattern && artReady(ART.grass)) {
@@ -1015,14 +1028,22 @@ function drawMap(t) {
     }
   }
   if (grassPattern) {
+    // the grass continues past the edge of the map, so there is no black void
     ctx.fillStyle = grassPattern;
-    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
-    var vg = ctx.createRadialGradient(0, 0, R * 0.55, 0, 0, R);
+    ctx.fillRect(vx, vy, vw, vh);
+    drawHedge();
+    // inside: light vignette toward the edge; outside: gradually darker forest floor
+    var vg = ctx.createRadialGradient(0, 0, R * 0.55, 0, 0, R + 320);
+    var edge = R / (R + 320);
     vg.addColorStop(0, 'rgba(10,20,5,0)');
-    vg.addColorStop(1, 'rgba(10,20,5,0.35)');
+    vg.addColorStop(edge * 0.98, 'rgba(10,20,5,0.3)');
+    vg.addColorStop(Math.min(1, edge + 0.04), 'rgba(10,20,5,0.55)');
+    vg.addColorStop(1, 'rgba(10,20,5,0.68)');
     ctx.fillStyle = vg;
-    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(vx, vy, vw, vh);
   } else {
+    ctx.fillStyle = '#25391a';
+    ctx.fillRect(vx, vy, vw, vh);
     var g = ctx.createRadialGradient(0, 0, R * 0.1, 0, 0, R);
     g.addColorStop(0, '#5b8f1c');
     g.addColorStop(1, '#3f6b12');
@@ -1083,9 +1104,32 @@ function drawMap(t) {
     outlinedText(capFull ? 'bitti' : state.hotNextIn + 's', 0, -C.HOT_RADIUS - 16, worldFont(14, 26), '#fde047', '🍄');
   }
 
-  ctx.strokeStyle = '#2b4a0e';
-  ctx.lineWidth = 14;
-  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+  if (!hedgeReady()) {
+    ctx.strokeStyle = '#2b4a0e';
+    ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
+function hedgeReady() {
+  return !!(decor && decor.hedge && ART.bushes.length && artReady(ART.bushes[0]) && artReady(ART.bushes[1]));
+}
+
+// Edge of the map: a hedge made of the bush artwork. Drawn under the
+// darkening of the outside, so it reads as shaded forest, not as hideable bushes.
+function drawHedge() {
+  if (!hedgeReady()) return;
+  for (var i = 0; i < decor.hedge.length; i++) {
+    var hb = decor.hedge[i];
+    if (!inView(hb.x, hb.y, hb.r * 1.4)) continue;
+    var img = ART.bushes[hb.img];
+    var bw = hb.r * 2.5, bh = bw * img.naturalHeight / img.naturalWidth;
+    ctx.save();
+    ctx.translate(hb.x, hb.y + hb.r * 0.85 - bh / 2);
+    if (hb.flip) ctx.scale(-1, 1);
+    ctx.drawImage(img, -bw / 2, -bh / 2, bw, bh);
+    ctx.restore();
+  }
 }
 
 function drawBushes(viewer) {
@@ -1203,6 +1247,21 @@ function canSee(from, x, y) {
   return !from || Math.hypot(x - from.x, y - from.y) <= C.BLIND_RADIUS + 40;
 }
 
+// Soft glow behind a mushroom in its own colour so it stands out on the grass.
+// (x, y) is the mushroom's draw point; s its size; k scales the strength.
+function drawShroomGlow(type, x, y, s, k, t, phase) {
+  var color = C.MUSHROOMS[type] ? C.MUSHROOMS[type].color : '#ffffff';
+  var pulse = 0.82 + 0.18 * Math.sin(t / 380 + (phase || 0));
+  var cy = y - s * 0.2, r = s * 1.35 * pulse;
+  var g = ctx.createRadialGradient(x, cy, s * 0.05, x, cy, r);
+  g.addColorStop(0, 'rgba(255,250,225,' + (0.75 * k) + ')');
+  g.addColorStop(0.3, hexA(color, 0.6 * k));
+  g.addColorStop(0.65, hexA(color, 0.22 * k));
+  g.addColorStop(1, hexA(color, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, cy, r, 0, Math.PI * 2); ctx.fill();
+}
+
 function drawGroundMushrooms(t, from) {
   for (var i = 0; i < state.mushrooms.length; i++) {
     var m = state.mushrooms[i];
@@ -1216,6 +1275,7 @@ function drawGroundMushrooms(t, from) {
       alpha = 0.45 + 0.55 * Math.abs(Math.sin(t / (m.rot < 2000 ? 70 : 150)));
       bob = 0;
     }
+    drawShroomGlow(m.type, m.x, m.y + bob, size, alpha, t, m.id);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath();
     ctx.ellipse(m.x, m.y + size * 0.4, 22 * size / 56, 6, 0, 0, Math.PI * 2);
@@ -1276,7 +1336,10 @@ function drawPlayers(t, from, viewer) {
 
     if (ghost && !isMe && (!viewer || viewer.side !== p.side)) {
       // invisible — only the carried mushroom floats around
-      if (p.carrying && !flyingTo[id]) drawShroom(p.carrying, pos.x, pos.y - R - 8, 38, 0.85);
+      if (p.carrying && !flyingTo[id]) {
+        drawShroomGlow(p.carrying, pos.x, pos.y - R - 8, 38, 0.5, t, 0);
+        drawShroom(p.carrying, pos.x, pos.y - R - 8, 38, 0.85);
+      }
       continue;
     }
 
@@ -1345,6 +1408,7 @@ function drawPlayers(t, from, viewer) {
       // the carried mushroom stays fully visible even while my body shimmers as a ghost
       var bodyAlpha = ctx.globalAlpha;
       ctx.globalAlpha = p.away ? 0.4 : 1;
+      drawShroomGlow(p.carrying, pos.x, pos.y - R - 8, 38, 0.55, t, 0);
       drawShroom(p.carrying, pos.x, pos.y - R - 8, 38);
       ctx.globalAlpha = bodyAlpha;
     }
