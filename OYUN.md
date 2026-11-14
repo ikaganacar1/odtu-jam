@@ -160,8 +160,9 @@ Elle çizilmiş görseller `client/assets/` içinde (kırpılmış ve küçült�
 | Dosya | Nerede |
 | --- | --- |
 | `mushroom-speed/slow/reverse/blind/ghost/dizzy.webp` | Yerdeki, sırttaki, kasadaki ve uçan mantarlar; lobideki mantar listesi ve arka plan |
-| `bush-1.webp`, `bush-2.webp` | Çalılar (haritada dönüşümlü) |
-| `grass.webp` | Harita zemini (aynalanmış, dikişsiz döşenen karo) |
+| `bush-1.webp`, `bush-2.webp` | Çalılar (haritada dönüşümlü); haritanın kenarındaki çit ve dışındaki orman (beş renk tonunda) |
+| `tree.webp` | Haritanın dışındaki ormanda, çalıların arasında ağaçlar (çoğu arka sıralarda) |
+| `grass.webp` | Zemin (aynalanmış, dikişsiz döşenen karo); harita dışında koyulaşarak devam eder |
 | `logo-mushroom.webp` | Lobideki logo |
 
 Görsel yüklenemezse oyun eski kod çizimine geri döner. Mantar renkleri (`shared/constants.js` → `MUSHROOMS.*.color`; etki halkası, noktalar) görsellere uyduruldu. Yeni görsel eklerken kenarlardaki boşluğu kırpıp küçültün; kaynak dosyalar çok büyük (2360×1640).

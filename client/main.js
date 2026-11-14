@@ -93,7 +93,7 @@ canvas.addEventListener('pointerup', tryFullscreen);
 
 // Hand-drawn art in client/assets (trimmed + resized WebP). Until an image has
 // loaded (or if it fails) the old vector drawing is used as a fallback.
-var ART_V = 1;
+var ART_V = 2;   // bump when an asset file is replaced under the same name
 var ART = { mushrooms: {}, bushes: [] };
 function artImage(file) {
   if (typeof Image === 'undefined') return null;   // non-browser (tests): vector fallback
@@ -104,6 +104,7 @@ function artImage(file) {
 Object.keys(C.MUSHROOMS).forEach(function (t) { ART.mushrooms[t] = artImage('mushroom-' + t); });
 ART.bushes = [artImage('bush-1'), artImage('bush-2')];
 ART.grass = artImage('grass');
+ART.tree = artImage('tree');
 var grassPattern = null;
 var GRASS_TILE = 1400;  // world units one grass tile covers (big = less visible repetition)
 function artReady(im) { return !!im && im.complete && im.naturalWidth > 0; }
@@ -928,10 +929,11 @@ function buildDecor(radius) {
       if (fd < radius + 150 || fd > outer) { rnd(); rnd(); rnd(); rnd(); continue; }
       var depth = (fd - radius) / FOREST_DEPTH;            // 0 at the hedge … 1 far away
       var t = rnd();
+      var tree = rnd() < 0.12 + depth * 0.4;              // trees mostly in the back rows
       hedge.push({
         x: fx, y: fy,
         r: 55 + depth * 45 + rnd() * 35,                    // bigger further out
-        img: rnd() < 0.5 ? 0 : 1, flip: rnd() < 0.5,
+        img: rnd() < 0.5 ? 0 : 1, flip: rnd() < 0.5, tree: tree,
         tint: t < 0.3 ? 0 : t < 0.55 ? 1 : t < 0.75 ? 2 : t < 0.9 ? 3 : 4,
       });
     }
@@ -1174,6 +1176,7 @@ function drawMap(t) {
 function hedgeReady() {
   return !!(decor && decor.hedge && ART.bushes.length && artReady(ART.bushes[0]) && artReady(ART.bushes[1]));
 }
+var TREE_TINTS = [0, 1, 2, 1, 4];   // trees: no blue-green tone
 
 // Edge of the map: a hedge made of the bush artwork. Drawn under the
 // darkening of the outside, so it reads as shaded forest, not as hideable bushes.
@@ -1182,9 +1185,11 @@ function hedgeReady() {
 var BUSH_TINTS = [null, 'rgba(20,60,25,0.38)', 'rgba(120,120,30,0.3)', 'rgba(25,85,80,0.32)', 'rgba(170,85,25,0.35)'];
 var bushTintCache = {};
 function bushSprite(imgIndex, tint) {
-  var img = ART.bushes[imgIndex];
+  return tintedSprite(ART.bushes[imgIndex], 'bush' + imgIndex, tint);
+}
+function tintedSprite(img, name, tint) {
   if (!tint) return img;
-  var key = imgIndex + ':' + tint;
+  var key = name + ':' + tint;
   if (bushTintCache[key]) return bushTintCache[key];
   if (typeof document === 'undefined' || !document.createElement) return img;
   var w = 320, h = Math.round(w * img.naturalHeight / img.naturalWidth);
@@ -1204,6 +1209,18 @@ function drawHedge() {
   if (!hedgeReady()) return;
   for (var i = 0; i < decor.hedge.length; i++) {
     var hb = decor.hedge[i];
+    if (hb.tree && artReady(ART.tree)) {
+      // tree: taller than a bush, trunk base at the item's position
+      if (!inView(hb.x, hb.y - hb.r * 1.6, hb.r * 2.4)) continue;
+      var tImg = tintedSprite(ART.tree, 'tree', TREE_TINTS[hb.tint]);
+      var th = hb.r * 3.6, tw = th * ART.tree.naturalWidth / ART.tree.naturalHeight;
+      ctx.save();
+      ctx.translate(hb.x, hb.y + hb.r * 0.5 - th / 2);
+      if (hb.flip) ctx.scale(-1, 1);
+      ctx.drawImage(tImg, -tw / 2, -th / 2, tw, th);
+      ctx.restore();
+      continue;
+    }
     if (!inView(hb.x, hb.y, hb.r * 1.4)) continue;
     var art = ART.bushes[hb.img];
     var img = bushSprite(hb.img, hb.tint);
