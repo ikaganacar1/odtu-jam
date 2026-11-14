@@ -153,6 +153,19 @@ Oyun sırasında bağlantın koparsa (internet gitti, sayfa yenilendi) **30 sani
 - **Ödüller:** 🫳 Kasa Hırsızı, 🥊 Kapma Ustası, 💥 Buldozer (dash), 🎁 Hediyeci, 😵 Kurban, 👟 Maratoncu.
 - Herkesin istatistik tablosu: kasaya koyduğu, çaldığı, kaptığı, dash ile sersemlettiği, mantarı kapılma sayısı, yürüdüğü mesafe.
 
+## Görseller
+
+Elle çizilmiş görseller `client/assets/` içinde (kırpılmış ve küçültülmüş WebP, toplam ~350 KB):
+
+| Dosya | Nerede |
+| --- | --- |
+| `mushroom-speed/slow/reverse/blind/ghost/dizzy.webp` | Yerdeki, sırttaki, kasadaki ve uçan mantarlar; lobideki mantar listesi ve arka plan |
+| `bush-1.webp`, `bush-2.webp` | Çalılar (haritada dönüşümlü) |
+| `grass.webp` | Harita zemini (aynalanmış, dikişsiz döşenen karo) |
+| `logo-mushroom.webp` | Lobideki logo |
+
+Görsel yüklenemezse oyun eski kod çizimine geri döner. Mantar renkleri (`shared/constants.js` → `MUSHROOMS.*.color`; etki halkası, noktalar) görsellere uyduruldu. Yeni görsel eklerken kenarlardaki boşluğu kırpıp küçültün; kaynak dosyalar çok büyük (2360×1640).
+
 ## Teknik yapı
 
 Sunucu otoriter (server-authoritative): oyuncular sadece yön, aksiyon ve dash tuşu gönderir. Bütün kurallar sunucuda işler, sunucu da oyunun durumunu saniyede 20 kez herkese yayınlar. Client sadece çizer, hareketleri yumuşatır ve efektleri oynatır.
