@@ -93,7 +93,7 @@ canvas.addEventListener('pointerup', tryFullscreen);
 
 // Hand-drawn art in client/assets (trimmed + resized WebP). Until an image has
 // loaded (or if it fails) the old vector drawing is used as a fallback.
-var ART_V = 1;
+var ART_V = 2;   // bump when an asset file is replaced under the same name
 var ART = { mushrooms: {}, bushes: [] };
 function artImage(file) {
   if (typeof Image === 'undefined') return null;   // non-browser (tests): vector fallback
@@ -104,6 +104,7 @@ function artImage(file) {
 Object.keys(C.MUSHROOMS).forEach(function (t) { ART.mushrooms[t] = artImage('mushroom-' + t); });
 ART.bushes = [artImage('bush-1'), artImage('bush-2')];
 ART.grass = artImage('grass');
+ART.tree = artImage('tree');
 var grassPattern = null;
 var GRASS_TILE = 1400;  // world units one grass tile covers (big = less visible repetition)
 function artReady(im) { return !!im && im.complete && im.naturalWidth > 0; }
@@ -138,18 +139,16 @@ $('name').addEventListener('keydown', function (e) { if (e.key === 'Enter') this
 var ready = false;
 var amSpectator = false;
 function setReadyButton() {
-  $('readyBtn').textContent = amSpectator ? 'İzliyorsun' : ready ? 'Bekle' : 'Hazırım';
+  $('readyBtn').textContent = amSpectator ? 'İzliyorsun' : ready ? 'Hazırsın · Bekle' : 'Hazırım';
   $('readyBtn').classList.toggle('on', ready && !amSpectator);
   $('readyBtn').classList.toggle('pulse', !ready && !amSpectator);
   $('readyBtn').disabled = amSpectator;
+  $('specToggle').textContent = amSpectator ? 'Oyuna katıl' : 'İzleyici ol';
 }
-// team picker: data-team = "0" | "1" | "auto" | "spec"
-Array.prototype.forEach.call(document.querySelectorAll('[data-team]'), function (btn) {
-  btn.addEventListener('click', function () {
-    var v = btn.getAttribute('data-team');
-    if (v === 'spec') network.emit('spectate:set', { spectator: true });
-    else network.emit('team:set', { team: v === 'auto' ? null : Number(v) });
-  });
+$('specToggle').addEventListener('click', function () {
+  // back from watching: rejoin with auto team; otherwise sit out as a spectator
+  if (amSpectator) network.emit('team:set', { team: null });
+  else network.emit('spectate:set', { spectator: true });
 });
 $('readyBtn').addEventListener('click', function () {
   if (amSpectator) return;
@@ -203,8 +202,9 @@ function badgeTitle(p) { return p ? p.games + ' oyun, ' + p.wins + ' galibiyet' 
 
 function renderProfile() {
   var p = profile;
-  $('profileBox').innerHTML = '<span class="tag">' + profileBadge(p) + '</span><b>Profilin</b> · ' + p.games + ' oyun · ' + p.wins + ' galibiyet' +
-    (p.games ? ' (%' + Math.round(p.wins / p.games * 100) + ')' : '') + ' · ' + p.steals + ' çalma · ' + p.snatches + ' kapma · ' + p.dashHits + ' dash';
+  var chip = $('profileChip');
+  chip.textContent = profileBadge(p);
+  chip.title = p.games + ' oyun · ' + p.wins + ' galibiyet · ' + p.steals + ' çalma · ' + p.snatches + ' kapma · ' + p.dashHits + ' dash';
 }
 renderProfile();
 
@@ -219,8 +219,10 @@ function join() {
 // ---- admin login (admin name + password; the server checks the password)
 var amAdminNow = false;
 function updateAdminRow() {
-  $('adminRow').classList.toggle('hidden', amAdminNow || !C.isAdminName($('name').value));
-  if (!amAdminNow && !C.isAdminName($('name').value)) $('adminMsg').textContent = '';
+  var adminName = C.isAdminName($('name').value);
+  $('settingsBtn').classList.toggle('hidden', !amAdminNow && !adminName);
+  $('adminRow').classList.toggle('hidden', amAdminNow);
+  if (!amAdminNow && !adminName) $('adminMsg').textContent = '';
 }
 $('name').addEventListener('input', updateAdminRow);
 $('adminBtn').addEventListener('click', function () {
@@ -235,7 +237,7 @@ network.on('admin:login', function (r) {
     var pw = $('adminPw').dataset.pending;
     if (pw) { try { sessionStorage.setItem('adminpw', pw); } catch (e) {} }
     $('adminPw').value = '';
-    $('adminMsg').textContent = 'Adminsin: oyuncu kartlarındaki "İzle" ile izleyiciye alabilir, "At" ile lobiden atabilirsin.';
+    $('adminMsg').textContent = 'Adminsin. Bir oyuncuya dokunarak izleyiciye alabilir ya da atabilirsin.';
   } else {
     try { sessionStorage.removeItem('adminpw'); } catch (e) {}
     $('adminMsg').textContent = r.locked ? 'Çok fazla yanlış deneme. Sayfayı yenile.' : 'Admin şifresi yanlış.';
@@ -257,72 +259,66 @@ network.on('disconnect', function () {
   if (!kicked) $('lobbyMsg').textContent = 'Bağlantı kesildi, yeniden bağlanılıyor…';
 });
 
+var lastLobby = null;
 network.on('lobby:update', function (data) {
+  lastLobby = data;
   lobbyMode = data.mode || 'ffa';
   var minPlayers = data.minPlayers || C.MIN_PLAYERS;
   Array.prototype.forEach.call(document.querySelectorAll('[data-mode]'), function (btn) {
     btn.classList.toggle('active', btn.getAttribute('data-mode') === lobbyMode);
   });
   var me = data.players.filter(function (p) { return p.id === network.id; })[0];
-  if (me) { ready = me.ready; amSpectator = me.spectator; setReadyButton(); $('lobbyMsg').textContent = ''; }
-  // my team picker state
-  var myPick = !me ? null : me.spectator ? 'spec' : me.team === null ? 'auto' : String(me.team);
-  Array.prototype.forEach.call(document.querySelectorAll('[data-team]'), function (btn) {
-    var v = btn.getAttribute('data-team');
-    btn.classList.toggle('active', v === myPick);
-    btn.classList.toggle('hidden', lobbyMode !== 'teams' && (v === '0' || v === '1'));
-  });
+  if (me) { ready = me.ready; amSpectator = me.spectator; setReadyButton(); }
   var amAdmin = !!(me && me.admin);
   amAdminNow = amAdmin;
   updateAdminRow();
   var players = data.players.filter(function (p) { return !p.spectator; });
   var specs = data.players.filter(function (p) { return p.spectator; });
-  $('playerCount').textContent = players.length + ' / ' + C.MAX_PLAYERS;
+
+  // one compact chip per player: colour, name, ready light. Admins can tap
+  // other players' chips to manage them (spectate / kick).
   function chip(p, color) {
     var initial = escapeHtml((p.name || '?').trim().charAt(0).toUpperCase());
-    return '<div class="chip' + (p.ready ? ' ready' : '') + (p.id === network.id ? ' me' : '') + '">' +
+    var manage = amAdmin && p.id !== network.id;
+    return '<div class="chip' + (p.ready ? ' ready' : '') + (p.id === network.id ? ' me' : '') + (manage ? ' manage' : '') + '"' +
+      (manage ? ' data-player="' + p.id + '"' : '') + ' title="' + escapeHtml(p.name) + (p.profile ? ' · ' + badgeTitle(p.profile) : '') + '">' +
       '<span class="avatar" style="background:' + color + '">' + initial + '</span>' +
-      // name on top, small tags (admin, rank, auto team) underneath so narrow chips don't cut the name
-      '<span class="nm"><span class="nmtext">' + escapeHtml(p.name) + (p.id === network.id ? ' (sen)' : '') + '</span>' +
-      '<span class="tags">' + (p.admin ? '<span class="tag admin">admin</span>' : '') +
-      (p.profile ? '<span class="tag" title="' + badgeTitle(p.profile) + '">' + profileBadge(p.profile) + '</span>' : '') +
-      (lobbyMode === 'teams' && p.team === null && !p.spectator ? '<span class="tag">oto</span>' : '') + '</span></span>' +
-      '<span class="st' + (p.spectator ? ' spec' : p.ready ? ' on' : '') + '" title="' + (p.spectator ? 'İzleyici' : p.ready ? 'Hazır' : 'Bekliyor') + '"></span>' + adminTools(p) + '</div>';
-  }
-  // admin-only buttons on other players' chips: move to/from spectators, kick
-  function adminTools(p) {
-    if (!amAdmin || p.id === network.id) return '';
-    return '<span class="adm">' +
-      '<button data-adm-spec="' + p.id + '" data-val="' + (!p.spectator) + '" title="' + (p.spectator ? 'Oyuncu yap' : 'İzleyiciye al') + '">' + (p.spectator ? 'Oyna' : 'İzle') + '</button>' +
-      '<button data-adm-kick="' + p.id + '" title="Lobiden at">At</button></span>';
+      '<span class="nm">' + escapeHtml(p.name) + '</span>' +
+      (p.admin ? '<span class="tag admin">admin</span>' : '') +
+      (p.spectator ? '' : '<span class="st' + (p.ready ? ' on' : '') + '"></span>') + '</div>';
   }
   var html = '';
   if (lobbyMode === 'teams') {
-    for (var tIdx = 0; tIdx < C.TEAMS.length; tIdx++) {
-      var team = C.TEAMS[tIdx];
+    html = '<div class="teams">' + C.TEAMS.map(function (team, tIdx) {
       var members = players.filter(function (p) { return p.finalTeam === tIdx; });
-      html += '<div class="teamcol"><div class="teamhead" style="color:' + team.color + '">' + team.name + ' (' + members.length + ')</div>' +
-        members.map(function (p) { return chip(p, team.color); }).join('') + '</div>';
-    }
-    html = '<div class="teams">' + html + '</div>';
+      var mine = !!me && !me.spectator && me.finalTeam === tIdx;
+      return '<div class="teamcard' + (mine ? ' mine' : '') + '" data-team="' + tIdx + '" style="border-color:' + hexA(team.color, mine ? 0.85 : 0.4) +
+        ';background:' + hexA(team.color, mine ? 0.16 : 0.07) + '">' +
+        '<div class="tc-head" style="color:' + team.color + '"><span>' + team.name + '</span><small>' + members.length + ' kişi</small></div>' +
+        '<div class="tc-list">' + members.map(function (p) { return chip(p, team.color); }).join('') + '</div>' +
+        '<div class="tc-cta">' + (mine ? 'Senin takımın' : 'Bu takıma geç') + '</div></div>';
+    }).join('') + '</div>';
   } else {
-    html = players.map(function (p, i) { return chip(p, C.PLAYER_COLORS[i] || '#888'); }).join('');
+    html = '<div class="ffa">' + players.map(function (p, i) { return chip(p, C.PLAYER_COLORS[i] || '#888'); }).join('');
     for (var k = players.length; k < Math.max(minPlayers, Math.min(players.length + 1, C.MAX_PLAYERS)); k++) {
       html += '<div class="chip empty"><span class="avatar" style="background:#333"></span><span class="nm">Bekleniyor…</span></div>';
     }
+    html += '</div>';
   }
   if (specs.length) {
-    html += amAdmin
-      ? '<div class="specs">İzleyiciler</div>' + specs.map(function (p) { return chip(p, '#555'); }).join('')
-      : '<div class="specs">İzleyiciler: ' + specs.map(function (p) { return escapeHtml(p.name); }).join(', ') + '</div>';
+    html += '<div class="specs">İzleyiciler: ' + specs.map(function (p) { return amAdmin && p.id !== network.id ? chip(p, '#666') : escapeHtml(p.name); }).join(amAdmin ? '' : ', ') + '</div>';
   }
   $('players').innerHTML = html;
   renderSettings(data.settings || C.defaultSettings(), amAdmin);
-  $('modeHint').textContent = lobbyMode === 'teams'
-    ? 'Kırmızı ve Mavi takım, ortak kasa. Takımını seç ya da "Otomatik" bırak.'
-    : 'Herkes kendi kasası için oynar.';
-  if (data.blocker === 'players') $('lobbyMsg').textContent = 'En az ' + minPlayers + ' oyuncu gerekli. Herkes hazır olunca başlar.';
-  else if (data.blocker === 'teams') $('lobbyMsg').textContent = 'İki takımda da en az 1 oyuncu olmalı.';
+
+  // one short status line
+  var msg = $('lobbyMsg');
+  if (kicked || (!me && lobbyFull)) return;   // keep the kick / lobby-full explanation
+  lobbyFull = false;
+  var readyCount = players.filter(function (p) { return p.ready; }).length;
+  if (data.blocker === 'players') { msg.textContent = 'En az ' + minPlayers + ' oyuncu lazım'; msg.className = 'warn'; }
+  else if (data.blocker === 'teams') { msg.textContent = 'İki takımda da oyuncu olmalı'; msg.className = 'warn'; }
+  else { msg.textContent = readyCount + '/' + players.length + ' hazır'; msg.className = ''; }
 });
 // ---- round settings: admins edit them, everyone sees what's changed
 function fmtSetting(d, v) {
@@ -332,10 +328,14 @@ function fmtSetting(d, v) {
   return String(v);
 }
 function renderSettings(settings, admin) {
+  var changed = C.SETTINGS.filter(function (d) { return settings[d.key] !== d.def; });
+  $('settingsSummary').innerHTML = changed.length
+    ? 'Özel ayar: ' + changed.map(function (d) { return d.label.replace(/ \(.*\)/, '') + ' <b>' + fmtSetting(d, settings[d.key]) + '</b>'; }).join(' · ')
+    : '';
   var box = $('settingsBox');
-  if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;  // don't fight a drag
+  if (box.contains && box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;  // don't fight a drag
   if (admin) {
-    box.innerHTML = '<div class="section-title"><span>Oyun ayarları</span><button class="linkbtn" data-reset>Varsayılan</button></div>' +
+    box.innerHTML = '<div class="reset"><button class="linkbtn" data-reset>Varsayılana dön</button></div>' +
       C.SETTINGS.map(function (d) {
         var v = settings[d.key];
         return '<label class="set"><span>' + d.label + '</span>' +
@@ -343,10 +343,7 @@ function renderSettings(settings, admin) {
           '<b data-val="' + d.key + '">' + fmtSetting(d, v) + '</b></label>';
       }).join('');
   } else {
-    var changed = C.SETTINGS.filter(function (d) { return settings[d.key] !== d.def; });
-    box.innerHTML = changed.length
-      ? '<div class="setsum">Ayarlar: ' + changed.map(function (d) { return d.label.replace(/ \(.*\)/, '') + ': <b>' + fmtSetting(d, settings[d.key]) + '</b>'; }).join(' · ') + '</div>'
-      : '';
+    box.innerHTML = '';
   }
 }
 $('settingsBox').addEventListener('input', function (e) {
@@ -434,15 +431,55 @@ network.on('lobby:countdown', function (d) {
   }
 });
 $('players').addEventListener('click', function (e) {
-  var b = e.target.closest('button');
-  if (!b) return;
-  if (b.hasAttribute('data-adm-kick')) {
-    var name = b.closest('.chip').querySelector('.nm').textContent;
-    if (confirm(name + ' lobiden atılsın mı?')) network.emit('admin:kick', { id: b.getAttribute('data-adm-kick') });
-  } else if (b.hasAttribute('data-adm-spec')) {
-    network.emit('admin:spectate', { id: b.getAttribute('data-adm-spec'), spectator: b.getAttribute('data-val') === 'true' });
-  }
+  if (!e.target.closest) return;
+  var chipEl = e.target.closest('[data-player]');
+  if (chipEl) { openPlayerMenu(chipEl.getAttribute('data-player')); return; }
+  var card = e.target.closest('[data-team]');
+  if (!card) return;
+  var team = Number(card.getAttribute('data-team'));
+  var me = lastLobby && lastLobby.players.filter(function (p) { return p.id === network.id; })[0];
+  if (me && !me.spectator && me.team === team) return;   // already picked this team
+  network.emit('team:set', { team: team });
 });
+
+// ---- dialogs: how to play, admin settings, admin player menu
+function showDialog(id, on) { $(id).classList.toggle('hidden', !on); }
+$('helpBtn').addEventListener('click', function () {
+  showDialog('help', true);
+  $('helpBtn').classList.remove('attn');
+  try { localStorage.setItem('seenHelp', '1'); } catch (e) {}
+});
+$('helpClose').addEventListener('click', function () { showDialog('help', false); });
+$('help').addEventListener('click', function (e) { if (e.target === this) showDialog('help', false); });
+// first visit: point at the rules instead of filling the lobby with text
+(function () {
+  var seen = null;
+  try { seen = localStorage.getItem('seenHelp'); } catch (e) {}
+  if (!seen) $('helpBtn').classList.add('attn');
+})();
+$('settingsBtn').addEventListener('click', function () { showDialog('adminPanel', true); });
+$('adminClose').addEventListener('click', function () { showDialog('adminPanel', false); });
+$('adminPanel').addEventListener('click', function (e) { if (e.target === this) showDialog('adminPanel', false); });
+
+var menuPlayer = null;
+function openPlayerMenu(id) {
+  var p = lastLobby && lastLobby.players.filter(function (x) { return x.id === id; })[0];
+  if (!p || !amAdminNow) return;
+  menuPlayer = p;
+  $('pmName').textContent = p.name;
+  $('pmSpec').textContent = p.spectator ? 'Oyuncu yap' : 'İzleyiciye al';
+  showDialog('playerMenu', true);
+}
+$('pmSpec').addEventListener('click', function () {
+  if (menuPlayer) network.emit('admin:spectate', { id: menuPlayer.id, spectator: !menuPlayer.spectator });
+  showDialog('playerMenu', false);
+});
+$('pmKick').addEventListener('click', function () {
+  if (menuPlayer) network.emit('admin:kick', { id: menuPlayer.id });
+  showDialog('playerMenu', false);
+});
+$('pmClose').addEventListener('click', function () { showDialog('playerMenu', false); });
+$('playerMenu').addEventListener('click', function (e) { if (e.target === this) showDialog('playerMenu', false); });
 var kicked = false;
 network.on('lobby:kicked', function () {
   kicked = true;
@@ -450,7 +487,12 @@ network.on('lobby:kicked', function () {
   $('readyBtn').disabled = true;
   $('players').innerHTML = '';
 });
-network.on('lobby:full', function () { $('lobbyMsg').textContent = 'Lobi dolu (en fazla ' + C.MAX_PLAYERS + ' kişi).'; });
+var lobbyFull = false;
+network.on('lobby:full', function () {
+  lobbyFull = true;
+  $('lobbyMsg').textContent = 'Lobi dolu (en fazla ' + C.MAX_PLAYERS + ' kişi)';
+  $('lobbyMsg').className = 'warn';
+});
 
 // ---------------------------------------------------------------- game events
 
@@ -873,7 +915,27 @@ function buildDecor(radius) {
     for (var e = 0; e < n; e++) {
       var ha = (e + rnd() * 0.6) / n * Math.PI * 2;
       var hr = radius + (row ? 95 : 32) + rnd() * 18;
-      hedge.push({ x: Math.cos(ha) * hr, y: Math.sin(ha) * hr, r: (row ? 70 : 52) + rnd() * 18, img: rnd() < 0.5 ? 0 : 1, flip: rnd() < 0.5 });
+      hedge.push({ x: Math.cos(ha) * hr, y: Math.sin(ha) * hr, r: (row ? 70 : 52) + rnd() * 18, img: rnd() < 0.5 ? 0 : 1, flip: rnd() < 0.5, tint: 0 });
+    }
+  }
+  // behind the hedge: a whole forest of bushes in different sizes and tones
+  // (jittered grid over a ring), so the map reads as a clearing in the woods
+  var FOREST_DEPTH = 1100, CELL = 120;
+  var outer = radius + FOREST_DEPTH;
+  for (var gx = -outer; gx <= outer; gx += CELL) {
+    for (var gy = -outer; gy <= outer; gy += CELL) {
+      var fx = gx + (rnd() - 0.5) * CELL * 0.9, fy = gy + (rnd() - 0.5) * CELL * 0.9;
+      var fd = Math.hypot(fx, fy);
+      if (fd < radius + 150 || fd > outer) { rnd(); rnd(); rnd(); rnd(); continue; }
+      var depth = (fd - radius) / FOREST_DEPTH;            // 0 at the hedge … 1 far away
+      var t = rnd();
+      var tree = rnd() < 0.12 + depth * 0.4;              // trees mostly in the back rows
+      hedge.push({
+        x: fx, y: fy,
+        r: 55 + depth * 45 + rnd() * 35,                    // bigger further out
+        img: rnd() < 0.5 ? 0 : 1, flip: rnd() < 0.5, tree: tree,
+        tint: t < 0.3 ? 0 : t < 0.55 ? 1 : t < 0.75 ? 2 : t < 0.9 ? 3 : 4,
+      });
     }
   }
   hedge.sort(function (a, b) { return a.y - b.y; });
@@ -1114,16 +1176,55 @@ function drawMap(t) {
 function hedgeReady() {
   return !!(decor && decor.hedge && ART.bushes.length && artReady(ART.bushes[0]) && artReady(ART.bushes[1]));
 }
+var TREE_TINTS = [0, 1, 2, 1, 4];   // trees: no blue-green tone
 
 // Edge of the map: a hedge made of the bush artwork. Drawn under the
 // darkening of the outside, so it reads as shaded forest, not as hideable bushes.
+// Colour variants of the two bush images (drawn once into small canvases):
+// 0 original, 1 deep green, 2 olive, 3 blue-green, 4 autumn.
+var BUSH_TINTS = [null, 'rgba(20,60,25,0.38)', 'rgba(120,120,30,0.3)', 'rgba(25,85,80,0.32)', 'rgba(170,85,25,0.35)'];
+var bushTintCache = {};
+function bushSprite(imgIndex, tint) {
+  return tintedSprite(ART.bushes[imgIndex], 'bush' + imgIndex, tint);
+}
+function tintedSprite(img, name, tint) {
+  if (!tint) return img;
+  var key = name + ':' + tint;
+  if (bushTintCache[key]) return bushTintCache[key];
+  if (typeof document === 'undefined' || !document.createElement) return img;
+  var w = 320, h = Math.round(w * img.naturalHeight / img.naturalWidth);
+  var cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  var g = cv.getContext && cv.getContext('2d');
+  if (!g || !g.drawImage) return img;
+  g.drawImage(img, 0, 0, w, h);
+  g.globalCompositeOperation = 'source-atop';   // tint only the bush, not the transparent background
+  g.fillStyle = BUSH_TINTS[tint];
+  g.fillRect(0, 0, w, h);
+  bushTintCache[key] = cv;
+  return cv;
+}
+
 function drawHedge() {
   if (!hedgeReady()) return;
   for (var i = 0; i < decor.hedge.length; i++) {
     var hb = decor.hedge[i];
+    if (hb.tree && artReady(ART.tree)) {
+      // tree: taller than a bush, trunk base at the item's position
+      if (!inView(hb.x, hb.y - hb.r * 1.6, hb.r * 2.4)) continue;
+      var tImg = tintedSprite(ART.tree, 'tree', TREE_TINTS[hb.tint]);
+      var th = hb.r * 3.6, tw = th * ART.tree.naturalWidth / ART.tree.naturalHeight;
+      ctx.save();
+      ctx.translate(hb.x, hb.y + hb.r * 0.5 - th / 2);
+      if (hb.flip) ctx.scale(-1, 1);
+      ctx.drawImage(tImg, -tw / 2, -th / 2, tw, th);
+      ctx.restore();
+      continue;
+    }
     if (!inView(hb.x, hb.y, hb.r * 1.4)) continue;
-    var img = ART.bushes[hb.img];
-    var bw = hb.r * 2.5, bh = bw * img.naturalHeight / img.naturalWidth;
+    var art = ART.bushes[hb.img];
+    var img = bushSprite(hb.img, hb.tint);
+    var bw = hb.r * 2.5, bh = bw * art.naturalHeight / art.naturalWidth;
     ctx.save();
     ctx.translate(hb.x, hb.y + hb.r * 0.85 - bh / 2);
     if (hb.flip) ctx.scale(-1, 1);
