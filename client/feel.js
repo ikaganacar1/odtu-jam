@@ -41,6 +41,7 @@ function resetFeel() {
 // ---------------------------------------------------------------- per frame
 
 function updateFeel(t, dt) {
+  updateWalkSound();
   for (var id in state.players) {
     var p = playerView(id), r = renderPos[id];
     if (!r) continue;
@@ -229,10 +230,128 @@ function hapticEvent(e) {
   }
 }
 
+// ---------------------------------------------------------------- sound
+
+// Delivered sound effects (client/assets/sounds, trimmed + level-matched AAC).
+// Positional: volume falls off with distance from me (or the camera for
+// spectators) and is panned left/right. Muting is remembered per device.
+var SOUND_V = 1;
+var SOUND_FILES = ['countdown', 'dash', 'equip', 'mantarspawn', 'mushroom_place_base',
+  'punch', 'steal', 'stun', 'unequip', 'victory', 'walk'];
+var SOUND_RANGE = 1000;                 // world units: beyond this a sound is silent
+var audio = { ctx: null, master: null, buffers: {}, muted: false, walk: null, walkGain: null };
+
+(function initAudio() {
+  try { audio.muted = localStorage.getItem('muted') === '1'; } catch (e) {}
+  var AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+  if (!AC || typeof fetch === 'undefined') return;   // no Web Audio (or tests): stay silent
+  try { audio.ctx = new AC(); } catch (e) { return; }
+  audio.master = audio.ctx.createGain();
+  audio.master.gain.value = audio.muted ? 0 : 0.8;
+  audio.master.connect(audio.ctx.destination);
+  SOUND_FILES.forEach(function (name) {
+    fetch('assets/sounds/' + name + '.m4a?v=' + SOUND_V)
+      .then(function (r) { return r.arrayBuffer(); })
+      .then(function (buf) {
+        return new Promise(function (resolve, reject) {
+          var p = audio.ctx.decodeAudioData(buf, resolve, reject);   // old Safari: callbacks only
+          if (p && p.then) p.then(resolve, reject);
+        });
+      })
+      .then(function (b) { audio.buffers[name] = b; })
+      .catch(function () {});
+  });
+  // browsers only start audio after a user gesture
+  var unlock = function () { if (audio.ctx.state === 'suspended') audio.ctx.resume(); };
+  addEventListener('pointerdown', unlock, true);
+  addEventListener('keydown', unlock, true);
+})();
+
+function listenerPos() {
+  if (state && renderPos[network.id]) return renderPos[network.id];
+  return { x: cam.x, y: cam.y };
+}
+
+// play(name, volume) for UI sounds, play(name, volume, x, y) for world sounds
+function playSound(name, vol, x, y) {
+  if (!audio.ctx || audio.muted || audio.ctx.state !== 'running' || !audio.buffers[name]) return;
+  var v = vol === undefined ? 1 : vol, pan = 0;
+  if (x !== undefined) {
+    var L = listenerPos();
+    var d = Math.hypot(x - L.x, y - L.y);
+    v *= Math.max(0, 1 - d / SOUND_RANGE);
+    pan = Math.max(-1, Math.min(1, (x - L.x) / 700)) * 0.6;
+  }
+  if (v < 0.04) return;
+  var src = audio.ctx.createBufferSource();
+  src.buffer = audio.buffers[name];
+  var g = audio.ctx.createGain();
+  g.gain.value = v;
+  src.connect(g);
+  var out = g;
+  if (pan && audio.ctx.createStereoPanner) {
+    var pn = audio.ctx.createStereoPanner();
+    pn.pan.value = pan;
+    g.connect(pn);
+    out = pn;
+  }
+  out.connect(audio.master);
+  src.start();
+}
+
+// footsteps loop while my own character walks
+function updateWalkSound() {
+  if (!audio.ctx || audio.ctx.state !== 'running' || !audio.buffers.walk) return;
+  var me = state && state.players[network.id];
+  var v = vel[network.id];
+  var walking = mode === 'playing' && me && !me.dashing && !(me.stun > 0) && v && Math.hypot(v.x, v.y) > 60;
+  if (walking && !audio.walk) {
+    audio.walkGain = audio.ctx.createGain();
+    audio.walkGain.gain.value = 0.35;
+    audio.walkGain.connect(audio.master);
+    audio.walk = audio.ctx.createBufferSource();
+    audio.walk.buffer = audio.buffers.walk;
+    audio.walk.loop = true;
+    audio.walk.connect(audio.walkGain);
+    audio.walk.start();
+  } else if (!walking && audio.walk) {
+    try { audio.walk.stop(); } catch (e) {}
+    audio.walk = null;
+  }
+}
+
+function setMuted(m) {
+  audio.muted = m;
+  try { localStorage.setItem('muted', m ? '1' : '0'); } catch (e) {}
+  if (audio.master) audio.master.gain.value = m ? 0 : 0.8;
+  if (m && audio.walk) { try { audio.walk.stop(); } catch (e) {} audio.walk = null; }
+  if (typeof renderMuteButtons === 'function') renderMuteButtons();
+}
+
+// main.js loads before this file, so the buttons get their initial label here
+if (typeof renderMuteButtons === 'function') renderMuteButtons();
+
+function soundEvent(e) {
+  var me = network.id;
+  if (e.kind === 'pickup') playSound('equip', 0.9, e.x, e.y);
+  else if (e.kind === 'drop') playSound('unequip', 0.9, e.x, e.y);
+  else if (e.kind === 'steal') {
+    var c = state && state.crates[e.fromSide];
+    if (c) playSound('steal', (e.members || []).indexOf(me) >= 0 ? 1 : 0.9, c.x, c.y);
+  } else if (e.kind === 'hit') playSound('punch', 0.8, e.x, e.y);
+  else if (e.kind === 'snatch') {
+    var tp = renderPos[e.target] || (state && state.players[e.target]);
+    if (tp) { playSound('punch', 1, tp.x, tp.y); playSound('steal', 0.8, tp.x, tp.y); playSound('stun', 0.7, tp.x, tp.y); }
+  } else if (e.kind === 'dash') playSound('dash', 0.8, e.x, e.y);
+  else if (e.kind === 'dashHit') { playSound('punch', 0.9, e.x, e.y); playSound('stun', 0.8, e.x, e.y); }
+  else if (e.kind === 'spawn') playSound('mantarspawn', e.hot ? 0.6 : 0.5, e.x, e.y);
+}
+
 // Called from main.js for every game:event.
 function feelEvent(e) {
   var me = network.id;
   hapticEvent(e);
+  soundEvent(e);
   if (e.kind === 'pickup') {
     flyMushroom(e.type, { x: e.x, y: e.y }, e.by);
   } else if (e.kind === 'deposit') {
@@ -241,6 +360,7 @@ function feelEvent(e) {
     var color = C.MUSHROOMS[e.type].color;
     flyMushroom(e.type, e.by, { x: crate.x, y: crate.y - 10 }, function () {
       crateBump[e.toSide] = performance.now();
+      playSound('mushroom_place_base', 1, crate.x, crate.y);
       burst(crate.x, crate.y, color, 16, 240);
       floaters.push({ x: crate.x, y: crate.y - 70, text: '+1', life: 0.9, color: '#fde047' });
     });

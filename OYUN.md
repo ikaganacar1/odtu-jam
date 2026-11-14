@@ -167,6 +167,25 @@ Elle çizilmiş görseller `client/assets/` içinde (kırpılmış ve küçült�
 
 Görsel yüklenemezse oyun eski kod çizimine geri döner. Mantar renkleri (`shared/constants.js` → `MUSHROOMS.*.color`; etki halkası, noktalar) görsellere uyduruldu. Yeni görsel eklerken kenarlardaki boşluğu kırpıp küçültün; kaynak dosyalar çok büyük (2360×1640).
 
+## Sesler
+
+`client/assets/sounds/` içinde (gelen mp3'lerden: baştaki/sondaki sessizlik kırpıldı, seviyeler eşitlendi, AAC `.m4a`, toplam ~185 KB):
+
+| Ses | Ne zaman |
+| --- | --- |
+| `countdown` | Lobide 3-2-1 geri sayımı başlayınca |
+| `equip` / `unequip` | Mantar sırta alınınca / yere bırakılınca |
+| `mushroom_place_base` | Mantar kasaya düşünce |
+| `steal` | Kasadan çalınca, mantar kapılınca |
+| `punch` | Vuruş, kapma, dash çarpması |
+| `stun` | Biri sersemleyince |
+| `dash` | Dash atılınca |
+| `mantarspawn` | Mantar çıkınca |
+| `walk` | Kendi karakterin yürürken (döngü) |
+| `victory` | Oyun bir kazananla bitince (kaybedenlerde daha kısık) |
+
+Sesler olduğu yerden gelir: uzaklaştıkça kısılır (1000 birimden ötesi duyulmaz) ve sağ/sol kulağa göre ayarlanır. Lobide ve oyunda sağ üstteki **Ses** butonu ya da klavyede **M** ile kapatılır; tercih cihazda saklanır. Tarayıcılar sesi ancak ilk dokunuştan/tuştan sonra başlatır.
+
 ## Teknik yapı
 
 Sunucu otoriter (server-authoritative): oyuncular sadece yön, aksiyon ve dash tuşu gönderir. Bütün kurallar sunucuda işler, sunucu da oyunun durumunu saniyede 20 kez herkese yayınlar. Client sadece çizer, hareketleri yumuşatır ve efektleri oynatır.

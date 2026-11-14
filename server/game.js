@@ -316,6 +316,7 @@ class Game {
       const nearOther = [...this.mushrooms.values()].some((m) => dist(x, y, m.x, m.y) < 120);
       if (nearCrate || nearOther) continue;
       this.addGroundMushroom(randomType(), x, y);
+      this.emitEvent({ kind: 'spawn', x: Math.round(x), y: Math.round(y) });
       return;
     }
   }
@@ -327,6 +328,7 @@ class Game {
     const r = Math.sqrt(Math.random()) * (C.HOT_RADIUS - 40);
     const a = Math.random() * Math.PI * 2;
     this.addGroundMushroom(randomType(), Math.cos(a) * r, Math.sin(a) * r, true);
+    this.emitEvent({ kind: 'spawn', x: Math.round(Math.cos(a) * r), y: Math.round(Math.sin(a) * r), hot: true });
     this.emitEvent({ kind: 'hot' });
   }
 
@@ -386,6 +388,7 @@ class Game {
         if (crate.mushrooms.length >= this.winCount) this.endGame('win', crate.side);
       } else {
         this.addGroundMushroom(type, p.x, p.y);
+        this.emitEvent({ kind: 'drop', by: socketId, type, x: Math.round(p.x), y: Math.round(p.y) });
       }
       return;
     }
@@ -486,6 +489,7 @@ class Game {
     p.dashReadyAt = now + this.cfg.dashCooldown * 1000;
     p.dashHit = false;
     p.tackle = null;
+    this.emitEvent({ kind: 'dash', by: socketId, x: Math.round(p.x), y: Math.round(p.y) });
   }
 
   // A crate is defended while one of its (non-stunned) owners stands in its zone.
