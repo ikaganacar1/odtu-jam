@@ -116,6 +116,8 @@
       border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.08); color: var(--text);
     }
     .iconbtn.round { width: 36px; padding: 0; font-size: 18px; }
+    .iconbtn.off { color: var(--muted); text-decoration: line-through; }
+    #muteBtn { position: fixed; top: 8px; right: 8px; height: 30px; font-size: 12px; padding: 0 10px; background: rgba(0,0,0,0.5); z-index: 5; }
     .iconbtn.attn { animation: attn 1.4s ease-in-out infinite; }
     @keyframes attn { 50% { box-shadow: 0 0 0 6px rgba(250, 204, 21, 0.25); border-color: var(--accent-2); } }
     .lobby-body { display: grid; grid-template-columns: minmax(210px, 290px) 1fr; gap: 14px; align-items: start; }
@@ -296,6 +298,7 @@
 <body>
   <canvas id="game"></canvas>
   <div id="toasts"></div>
+  <button id="muteBtn" class="iconbtn ingame hidden">Ses: açık</button>
 
   <div id="lobby" class="screen lobby">
     <div id="decor"></div>
@@ -306,6 +309,7 @@
         <span id="profileChip" class="tag"></span>
         <div class="top-actions">
           <button id="settingsBtn" class="iconbtn hidden">Ayarlar</button>
+          <button id="soundBtn" class="iconbtn">Ses: açık</button>
           <button id="inviteBtn" class="iconbtn">Davet et</button>
           <button id="helpBtn" class="iconbtn round" title="Nasıl oynanır">?</button>
         </div>
@@ -399,12 +403,12 @@
   </div>
 
   <script src="socket.io/socket.io.js"></script>
-  <script src="shared/constants.js?v=47"></script>
-  <script src="shared/movement.js?v=47"></script>
+  <script src="shared/constants.js?v=48"></script>
+  <script src="shared/movement.js?v=48"></script>
   <script src="vendor/qrcode.js"></script>
-  <script src="network/socket.js?v=47"></script>
-  <script src="network/motion.js?v=47"></script>
-  <script src="main.js?v=47"></script>
-  <script src="feel.js?v=47"></script>
+  <script src="network/socket.js?v=48"></script>
+  <script src="network/motion.js?v=48"></script>
+  <script src="main.js?v=48"></script>
+  <script src="feel.js?v=48"></script>
 </body>
 </html>

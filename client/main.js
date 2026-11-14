@@ -59,6 +59,7 @@ function setMode(m) {
   mode = m;
   $('lobby').classList.toggle('hidden', m !== 'lobby');
   $('result').classList.toggle('hidden', m !== 'result');
+  $('muteBtn').classList.toggle('hidden', m !== 'playing' && m !== 'spectating');
   if (m !== 'playing') { joy.id = null; keys = {}; }
   if (m === 'lobby' || m === 'result') motion.reset();
 }
@@ -423,6 +424,7 @@ $('inviteShare').addEventListener('click', function () {
 
 network.on('lobby:countdown', function (d) {
   var el = $('countdown');
+  if (d.seconds === C.START_DELAY) playSound('countdown', 0.9);   // timed to the 3-2-1
   if (d.seconds > 0) {
     el.classList.remove('hidden');
     el.innerHTML = '<span>' + d.seconds + '</span>';
@@ -440,6 +442,25 @@ $('players').addEventListener('click', function (e) {
   var me = lastLobby && lastLobby.players.filter(function (p) { return p.id === network.id; })[0];
   if (me && !me.spectator && me.team === team) return;   // already picked this team
   network.emit('team:set', { team: team });
+});
+
+// ---- sound on/off (lobby header, in-game corner, M key)
+function renderMuteButtons() {
+  var on = !audio.muted;
+  ['soundBtn', 'muteBtn'].forEach(function (id) {
+    var b = $(id);
+    if (!b) return;
+    b.textContent = on ? 'Ses: açık' : 'Ses: kapalı';
+    b.classList.toggle('off', !on);
+  });
+}
+['soundBtn', 'muteBtn'].forEach(function (id) {
+  var b = $(id);
+  if (b && b.addEventListener) b.addEventListener('click', function () { setMuted(!audio.muted); });
+});
+addEventListener('keydown', function (e) {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  if ((e.key || '').toLowerCase() === 'm' && !e.repeat) setMuted(!audio.muted);
 });
 
 // ---- dialogs: how to play, admin settings, admin player menu
@@ -675,6 +696,7 @@ network.on('game:end', function (r) {
   addShake(iWon ? 18 : 10);
   // a win gets a slow-motion zoom on the winning crate first (feel.js)
   var moment = r.reason === 'win' && startWinMoment(r);
+  if (r.winnerIds && r.winnerIds.length) playSound('victory', iWon ? 1 : 0.45);
   if (mode === 'playing') buzz(iWon ? [60, 60, 60, 60, 200] : 150);
   clearTimeout(resultTimer);
   resultTimer = setTimeout(function () { setMode('result'); }, moment ? 2600 : 900);
