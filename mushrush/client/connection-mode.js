@@ -2,13 +2,20 @@ const controls = [...document.querySelectorAll('[data-connection]')];
 const hint = document.getElementById('connectionHint');
 for (const button of controls) {
   button.disabled = true;
-  button.addEventListener('click', () => network.emit('connection-mode:set', {mode:button.dataset.connection}));
+  button.addEventListener('click', () => {
+    if (button.dataset.connection === 'lan' && window.lobbyConnection?.network === 'online') {
+      const address = window.prompt('Herkesi LAN’a geçirmek için bu Wi-Fi’da çalışan MushRush adresini gir (ör. 192.168.1.6:3012).');
+      if (address?.trim()) network.emit('lan:handoff',{address});
+      return;
+    }
+    network.emit('connection-mode:set',{mode:button.dataset.connection});
+  });
 }
 window.applyConnectionMode = data => {
   if (!data) return;
   for (const button of controls) {
     const mode = button.dataset.connection;
-    button.disabled = data.network !== 'preview' && mode !== data.network;
+    button.disabled = data.network === 'lan' && mode === 'online';
     button.setAttribute('aria-pressed', String(mode === data.connectionMode));
   }
   if (data.connectionMode === 'online') {
@@ -20,3 +27,6 @@ window.applyConnectionMode = data => {
   }
 };
 window.applyConnectionMode(window.lobbyConnection);
+
+network.on('lan:error', () => { hint.textContent = 'Geçerli bir yerel MushRush adresi gir. LAN portu 3012 olmalı.'; });
+network.on('lan:handoff', ({url}) => { window.location.assign(url); });

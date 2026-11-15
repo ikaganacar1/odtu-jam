@@ -143,6 +143,18 @@ io.on('connection', (socket) => {
     if (!game && isPayload(data)) lobby.setCharacter(socket.id, data.character);
   });
 
+  socket.on('lan:handoff', data => {
+    if (NETWORK !== 'online' || game || !lobby.players.has(socket.id) || !isPayload(data)) return;
+    if (typeof data.address !== 'string' || data.address.length > 80) return;
+    const match = /^(?:http:\/\/)?(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?::3012)?\/?$/.exec(data.address.trim());
+    if (!match) return socket.emit('lan:error');
+    const [a,b,c,d] = match[1].split('.').map(Number);
+    const local = a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+    if (!local || [a,b,c,d].some(n => n > 255)) return socket.emit('lan:error');
+    const url = 'http://' + [a,b,c,d].join('.') + ':3012/';
+    for (const id of lobby.players.keys()) io.to(id).emit('lan:handoff',{url});
+  });
+
   socket.on('connection-mode:set', data => {
     if (!game && isPayload(data)) lobby.setConnectionMode(socket.id, data.mode);
   });
