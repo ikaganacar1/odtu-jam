@@ -1,3 +1,7 @@
+## MushRush
+
+The separate MushRush game runs at `/mushrush/` on the same host and port. The classic game remains at `/`. Each has its own lobby and match server. See [MushRush setup](mushrush/README.md).
+
 # Mantar Kapışması 🍄
 
 2–10 player browser game, played on phones in landscape (keyboard works too).

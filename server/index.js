@@ -22,6 +22,7 @@ const io = new Server(server, {
   cors: { origin: '*' },
   transports: ['websocket', 'polling'],
   path: BASE + '/socket.io',
+  destroyUpgrade:false,
 });
 
 // Caching: ?v=N versioned files cached forever, media 1 week, everything else revalidated
@@ -35,6 +36,13 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+const mushrushPath = BASE + '/mushrush';
+app.get(mushrushPath, (req,res,next) => {
+  if (req.path.endsWith('/')) return next();
+  res.redirect(308,mushrushPath+'/');
+});
+require('../mushrush/server/index')({app,server,base:mushrushPath,network:'online'});
 
 app.use(BASE, express.static(path.join(__dirname, '..', 'client')));
 app.use(BASE + '/shared', express.static(path.join(__dirname, '..', 'shared')));

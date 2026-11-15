@@ -1,0 +1,11 @@
+name: mushrush
+services:
+  game:
+    build: .
+    image: mushrush:local
+    ports:
+      - "${MUSHRUSH_BIND:-0.0.0.0}:${MUSHRUSH_PORT:-3012}:3000"
+    environment:
+      MUSHRUSH_NETWORK: "${MUSHRUSH_NETWORK:-preview}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+    restart: unless-stopped
