@@ -44,6 +44,10 @@ app.use(BASE || '/', (req, res, next) => {
   next();
 });
 
+if (NETWORK === 'online') {
+  app.get(BASE + '/mushrush', (req,res) => res.redirect(308, BASE + '/'));
+}
+
 app.use(BASE, express.static(path.join(__dirname, '..', 'client')));
 app.use(BASE + '/shared', express.static(path.join(__dirname, '..', 'shared')));
 // QR code generator for the lobby's invite dialog (npm: qrcode-generator, MIT)

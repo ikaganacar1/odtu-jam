@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "description": "Browser-based multiplayer game template (Express + Socket.IO, authoritative server)",
-  "main": "server/index.js",
+  "main": "mushrush/server/index.js",
   "scripts": {
-    "start": "node server/index.js",
-    "dev": "node --watch server/index.js",
+    "start": "node mushrush/server/index.js",
+    "dev": "node --watch mushrush/server/index.js",
     "test": "node --test"
   },
   "license": "ISC",
