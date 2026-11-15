@@ -1,11 +1,32 @@
 const controls = [...document.querySelectorAll('[data-connection]')];
 const hint = document.getElementById('connectionHint');
+const supplied = new URLSearchParams(location.hash.slice(1)).get('lan-host');
+if (supplied) {
+  sessionStorage.setItem('mushrush-lan-host',supplied);
+  history.replaceState(null,'',location.pathname+location.search);
+}
+const lanAddress = sessionStorage.getItem('mushrush-lan-host');
+let lanTimeout;
+function requestLan() {
+  if (lanAddress) {
+    network.emit('lan:handoff',{address:lanAddress});
+    return;
+  }
+  clearTimeout(lanTimeout);
+  hint.textContent = 'Lobide LAN sunucusu aranıyor…';
+  network.emit('lan:request');
+  lanTimeout = setTimeout(() => {
+    hint.textContent = 'LAN sunucusu hazır değil. Aynı ağdaki bir cihazda LAN başlatıcısını aç.';
+  },2600);
+}
+network.on('lan:request', () => {
+  if (lanAddress) network.emit('lan:handoff',{address:lanAddress});
+});
 for (const button of controls) {
   button.disabled = true;
   button.addEventListener('click', () => {
     if (button.dataset.connection === 'lan' && window.lobbyConnection?.network === 'online') {
-      const address = window.prompt('Herkesi LAN’a geçirmek için bu Wi-Fi’da çalışan MushRush adresini gir (ör. 192.168.1.6:3012).');
-      if (address?.trim()) network.emit('lan:handoff',{address});
+      requestLan();
       return;
     }
     network.emit('connection-mode:set',{mode:button.dataset.connection});
@@ -29,4 +50,7 @@ window.applyConnectionMode = data => {
 window.applyConnectionMode(window.lobbyConnection);
 
 network.on('lan:error', () => { hint.textContent = 'Geçerli bir yerel MushRush adresi gir. LAN portu 3012 olmalı.'; });
-network.on('lan:handoff', ({url}) => { window.location.assign(url); });
+network.on('lan:handoff', ({url}) => {
+  clearTimeout(lanTimeout);
+  window.location.assign(url);
+});

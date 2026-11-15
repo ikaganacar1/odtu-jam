@@ -143,6 +143,14 @@ io.on('connection', (socket) => {
     if (!game && isPayload(data)) lobby.setCharacter(socket.id, data.character);
   });
 
+  socket.on('lan:request', () => {
+    if (NETWORK !== 'online' || game || !lobby.players.has(socket.id)) return;
+    const now = Date.now();
+    if (now - (socket.data.lanRequestedAt || 0) < 3000) return;
+    socket.data.lanRequestedAt = now;
+    for (const id of lobby.players.keys()) io.to(id).emit('lan:request');
+  });
+
   socket.on('lan:handoff', data => {
     if (NETWORK !== 'online' || game || !lobby.players.has(socket.id) || !isPayload(data)) return;
     if (typeof data.address !== 'string' || data.address.length > 80) return;

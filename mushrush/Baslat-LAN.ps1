@@ -1,4 +1,4 @@
-param([switch]$CheckOnly)
+param([switch]$CheckOnly, [switch]$OnlineLobi)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $wifi = Get-NetAdapter -Physical | Where-Object {
@@ -17,11 +17,17 @@ if (Test-Path -LiteralPath '.env') {
 }
 if ($env:MUSHRUSH_PORT) { $port = [int]$env:MUSHRUSH_PORT }
 $url = "http://${address}:${port}/"
+if ($OnlineLobi -and $port -ne 3012) { throw 'Otomatik LAN gecisi icin port 3012 olmali.' }
 if (-not $CheckOnly) {
     $env:MUSHRUSH_BIND = '0.0.0.0'
     docker compose up -d --wait
     if ($LASTEXITCODE -ne 0) { throw 'Docker baslatilamadi. Docker Desktop acikken tekrar dene.' }
     Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 5 | Out-Null
-    Start-Process $url
+    if ($OnlineLobi) {
+        $online = 'http://213.14.151.79:25566/#lan-host=' + [uri]::EscapeDataString($url)
+        Start-Process $online
+    } else {
+        Start-Process $url
+    }
 }
 Write-Output $url
